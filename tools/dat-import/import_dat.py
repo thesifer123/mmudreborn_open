@@ -840,6 +840,52 @@ def decode_fragment(data, page_size, page):
     return bytes((b - 0x20) & 0xFF for b in raw).decode("cp437").replace("\x00", "")
 
 
+# A long text block is stored as fragments numbered 1..N plus 0, and part 0 is the TAIL: parts 1..N
+# carry the text in order and part 0 the remainder. Joining part 0 first printed every split block's
+# ending at its start and put script lines out of order.
+def textblock_part_order(parts):
+    return [p for p in sorted(parts) if p != 0] + ([0] if 0 in parts else [])
+
+
+# Block 1080 has lost its part 1. Its part 1 is the opening shared byte-for-byte by the sibling blocks
+# 1063, 1068, 1071, 1076, 1084 and 1088 (whose parts 1-4 are identical, as are 1080's surviving
+# parts 2-4), so it borrows 1063's.
+TEXTBLOCK_PART1_DONORS = {1080: 1063}
+
+# Two split script blocks lose the target of a `text` command, and the line break after it, where
+# part 1 meets part 0. The missing bytes are only a block number and a newline.
+TEXTBLOCK_SEAM_REPAIRS = {
+    497: (":text class 11:", ":text 503\nclass 11:"),
+    2854: (":text class 15:", ":text 2855\nclass 15:"),
+}
+
+# Blocks 406, 409, 412 and 415 print their two lines at absolute screen rows 9 and 10 without
+# clearing the screen first, so on a scrolling terminal they land mid-screen over earlier text. Every
+# other block that positions the cursor clears the screen before it. The row-9 jump is dropped and
+# the row-10 jump becomes a line break.
+TEXTBLOCK_ABSOLUTE_ROW_FIXES = (406, 409, 412, 415)
+
+# Escape sequences cut by a line break, which a terminal ending the sequence at the newline prints as
+# text. In 403 the break moves in front of the escape; 9146 lost the final 'm' of an SGR code (its
+# twin blocks 9144 and 9148 carry the same line complete).
+TEXTBLOCK_SPLIT_ESCAPE_FIXES = {
+    403: ("\x1b[0;1;\n32m", "\n\x1b[0;1;32m"),
+    9146: ("\x1b[0;30\n", "\x1b[0;30m\n"),
+}
+
+
+def repair_textblock(number, text):
+    for table in (TEXTBLOCK_SEAM_REPAIRS, TEXTBLOCK_SPLIT_ESCAPE_FIXES):
+        if number in table:
+            broken, fixed = table[number]
+            if text.count(broken) == 1:
+                text = text.replace(broken, fixed)
+    if number in TEXTBLOCK_ABSOLUTE_ROW_FIXES and text.count("\x1b[9;1H") == 1 \
+            and text.count("\x1b[10;1H") == 1:
+        text = text.replace("\x1b[9;1H", "").replace("\x1b[10;1H", "\n")
+    return text
+
+
 def load_textblocks(data):
     page_size, _record_len, entry_size = read_btrieve_header(data)
     file_size = len(data)
@@ -890,16 +936,20 @@ def load_textblocks(data):
             if link_to > 0 and number not in links:
                 links[number] = link_to
 
+    for number, donor in TEXTBLOCK_PART1_DONORS.items():
+        if number in parts and 1 not in parts[number] and 1 in parts.get(donor, {}):
+            parts[number][1] = parts[donor][1]
+
     blocks = {}
     for number, plist in parts.items():
         chunks = []
-        for part in sorted(plist):
+        for part in textblock_part_order(plist):
             fid = plist[part]
             if fid in frag_page:
                 text = decode_fragment(data, page_size, frag_page[fid])
                 if text:
                     chunks.append(text)
-        text = "".join(chunks).strip()
+        text = repair_textblock(number, "".join(chunks).strip())
         if text:
             blocks[number] = text
     return blocks, links
