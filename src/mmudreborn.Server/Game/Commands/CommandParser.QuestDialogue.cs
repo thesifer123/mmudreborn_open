@@ -1756,11 +1756,30 @@ public partial class CommandParser
                     }
                     break;
 
-                // tournament test → needs a tournament-mode global (low-priority backlog, fidelity notes);
-                // price → shop/appraise price context (no game-state effect outside a shop). Recognized
-                // so they don't corrupt parsing; intentionally inert.
-                case "test_tournament":
+                // `price <copper> [msg]` charges the player for a scripted service — the witchunter's black
+                // chitin smithing (blocks 405/408/411/414/4336: `price 25000` per 250 gold), the craftswoman's
+                // red chitin, and ~110 blocks in all. In stock, if the purse holds <copper> it is deducted
+                // silently; otherwise message <msg> prints, the rest of this line stops, and the caller moves on
+                // to the next alternative line. Each `price` stands alone, so a purse that runs dry on the 3rd
+                // of 4 `price 25000` steps has already paid the first two and gets nothing back — stock does the
+                // same. (Stock has an optional setting, off by default, that also hands back items a `takeitem`
+                // took earlier on the line; we run with it off.)
                 case "price":
+                    applicable = true;
+                    if (args.Length < 2 || !long.TryParse(args[1], out var priceCopper) || priceCopper <= 0)
+                        break;
+                    if (PlayerHasCurrency(priceCopper) && TrySpendPlayerCurrencyPreservingDenominations(_player, priceCopper))
+                        break;
+                    // The message prints whether or not another line follows (stock calls its message routine
+                    // unconditionally here, unlike the gate verbs, whose fail-ref only speaks on the last line).
+                    bool priceMessageShown = TryParseReference(args, 2, out var priceFailureRef);
+                    if (priceMessageShown)
+                        await ShowScriptReferenceAsync(priceFailureRef, clueKeywords, depth + 1, useRoomCommandMessageSemantics);
+                    return !hasAlternativeMatch && priceMessageShown ? ScriptLineOutcome.Handled : ScriptLineOutcome.NoMatch;
+
+                // tournament test → needs a tournament-mode global (low-priority backlog, fidelity notes).
+                // Recognized so it doesn't corrupt parsing; intentionally inert.
+                case "test_tournament":
                     applicable = true;
                     break;
 
