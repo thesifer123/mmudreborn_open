@@ -2255,6 +2255,7 @@ public partial class GameWorld : IBbsDoorContext
         var key = (mapNumber, roomNumber);
         MonsterInstance? restoredPrimary;
         int aliveAfterReset;
+        List<MonsterInstance> wiped = [];
 
         lock (_monsterLock)
         {
@@ -2262,6 +2263,7 @@ public partial class GameWorld : IBbsDoorContext
             {
                 foreach (var monster in list)
                     AdjustGlobalCount(monster.Template.Number, -1);
+                wiped.AddRange(list);
             }
 
             // A manual room reset (sysop `reset`, test setup) should restore the room to its pristine
@@ -2279,6 +2281,8 @@ public partial class GameWorld : IBbsDoorContext
                 : 0;
         }
 
+        DetachWipedMonstersFromCombat(wiped);
+
         // Unlike the organic paths this one CAN restore a primary into an occupied room, so it owes the
         // room the arrival line — no spawn a player can witness is ever silent.
         if (restoredPrimary != null)
@@ -2290,6 +2294,7 @@ public partial class GameWorld : IBbsDoorContext
     public int ResetMonsterGenerationArea(int mapNumber)
     {
         int affected = 0;
+        List<MonsterInstance> wiped = [];
         lock (_monsterLock)
         {
             var roomKeys = _roomMonsters.Keys.Where(k => k.Map == mapNumber).ToList();
@@ -2299,12 +2304,26 @@ public partial class GameWorld : IBbsDoorContext
                 {
                     foreach (var monster in list)
                         AdjustGlobalCount(monster.Template.Number, -1);
+                    wiped.AddRange(list);
                     affected++;
                 }
             }
         }
 
+        DetachWipedMonstersFromCombat(wiped);
         return affected;
+    }
+
+    // A reset wipes monsters out of the world without killing them, so nothing else unhooks them from a
+    // fight: each stayed in its fighters' incoming-attacker lists — not dead, still at this room's
+    // coordinates — and the combat beat (GatherMonstersWithCandidates) went on swinging it at them while
+    // the room display, which reads the room list, no longer showed it. Unhook them the way a kill does;
+    // a fighter left with no target drops out of autocombat ("*Combat Off*") on their next pulse.
+    private void DetachWipedMonstersFromCombat(List<MonsterInstance> wiped)
+    {
+        foreach (var monster in wiped)
+            foreach (var player in GetPlayersInRoom(monster.MapNumber, monster.RoomNumber))
+                player.RemoveIncomingMonsterAttacker(monster);
     }
 
     public void ReinitializeBuffers()
