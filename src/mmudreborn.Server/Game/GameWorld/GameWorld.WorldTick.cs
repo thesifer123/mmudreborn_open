@@ -2238,10 +2238,10 @@ public partial class GameWorld
     //
     // Our caster (CommandParser.CastMonsterTriggeredSpellAsync) renders through a player session, the way a
     // combat kill's runs through the killer's. With no killer it runs through one of the monster's
-    // fighters (else anyone in the room), and the quest textblock reaches exactly the fighters — the area
-    // temp that carries it lands on the players in combat with the monster, so a bystander gets nothing.
-    // With nobody in the room only the world-side part can matter (summons, self-buffs), and that fires the
-    // way a CreateSpell does.
+    // fighters (else anyone in the room), and the quest textblock reaches every living player in the room,
+    // the same set the area temp that carries it lands on (GetMonsterDeathSpellRecipients). With nobody in
+    // the room only the world-side part can matter (summons, self-buffs), and that fires the way a
+    // CreateSpell does.
     private void CastKillerlessMonsterDeathSpell(MonsterInstance monster, IReadOnlyList<Player> fighters)
     {
         int deathSpellId = monster.Template.DeathSpell;
@@ -2255,9 +2255,22 @@ public partial class GameWorld
         }
 
         new CommandParser(GetClientForPlayer(host.Name)!, this, host)
-            .CastMonsterTriggeredSpellAsync(monster, deathSpellId, areaTextBlockRecipients: fighters)
+            .CastMonsterTriggeredSpellAsync(monster, deathSpellId,
+                areaTextBlockRecipients: GetMonsterDeathSpellRecipients(monster))
             .GetAwaiter().GetResult();
     }
+
+    // Who a dying monster's area DeathSpell reaches, and so who runs a quest textblock at the end of its
+    // chain: every living player in the monster's room, fighting it or not — the same targets as any
+    // monster area cast (CommandParser.ResolveMonsterAreaCombatCastAsync). Stock's target count marks every
+    // player in the caster's room except one wearing an item that negates the spell or one who resists it;
+    // all 26 quest temps are unresistable (TypeOfResists 0) and no item negates any of them, so for these
+    // spells that is simply the whole room. A killer standing elsewhere (our DoT kill credit; stock's DoT
+    // kill has no killer) is outside the area cast and gets nothing from it.
+    internal List<Player> GetMonsterDeathSpellRecipients(MonsterInstance monster)
+        => GetPlayersInRoom(monster.MapNumber, monster.RoomNumber)
+            .Where(player => player.CurrentHP > Player.DeathHP)
+            .ToList();
 
     // `killer` names what to record in the non-stock death log. These deaths have no attacker to blame —
     // poison, bleeding out, a room spell — so the cause is passed in rather than read off

@@ -2419,14 +2419,18 @@ public partial class CommandParser
             return;
 
         // Capture the area recipient set at the AREA ROOT so a quest textblock reached through the chain
-        // (the Targets=1 "text" spell, e.g. golem temp 578 → chain 579) is delivered to EVERY engaged
-        // player, not just the killer. This mirrors stock: every quest-delivering DeathSpell temp is an
-        // area spell (Targets 12 — verified across all 26 quest bosses), the area cast lands the
-        // duration-1 temp on every engaged player in the room, and each holder's
-        // spell-termination upkeep (ability 151) runs the chained text spell — hence its
-        // ability-148 textblock — on THAT player. Captured once at the root; threaded unchanged through the chain.
+        // (the Targets=1 "text" spell, e.g. golem temp 578 → chain 579) is delivered to everyone the area
+        // temp lands on, not just the killer. Every quest-delivering DeathSpell temp is an area spell
+        // (Targets 12 — verified across all 26 quest bosses); the area cast lands the duration-1 temp on
+        // every living player in the room — combat state is irrelevant, as for any monster area cast
+        // (ResolveMonsterAreaCombatCastAsync) — and each holder's spell-termination upkeep (ability 151)
+        // runs the chained text spell, hence its ability-148 textblock, on THAT player. The block's own
+        // gates (stage, alignment, failitem) decide who it rewards. Using the experience split here left out
+        // anyone standing in the room who wasn't swinging at the boss when it died (a healer, someone on
+        // another monster, someone who broke off), e.g. Leo the Quick's quartz (#486 → 612 → 613 → TB 1445).
+        // Captured once at the root; threaded unchanged through the chain.
         if (isArea && areaTextBlockRecipients == null)
-            areaTextBlockRecipients = GetMonsterExperienceRecipients(caster);
+            areaTextBlockRecipients = _world.GetMonsterDeathSpellRecipients(caster);
 
         var summonTemplateIds = ResolveSummonTemplateIds(spell);
         bool isSummon = summonTemplateIds.Count > 0;
@@ -2469,8 +2473,8 @@ public partial class CommandParser
         // gulguthra's death chain 560→561 "gulguthra portal" carries 148 → textblock 1245
         // ("text 1246 : takeitem 955 : checkability 126 14 : giveability 126 15"), a quest-reward script.
         // Run it through the shared quest-dialogue interpreter (implements text/takeitem/checkability/
-        // giveability/…) — for EVERY engaged player when this chain is rooted at an area temp (so the whole
-        // party that fought the boss advances), else just the killer. Each player's script self-gates on
+        // giveability/…) — for every player the area temp landed on when this chain is rooted at an area
+        // temp (everyone in the boss's room), else just the killer. Each player's script self-gates on
         // stage/alignment. The textblock prints its own narrative, so suppress the generic "casts X" line.
         if (spell.Abilities.TryGetValue(ScriptedCommandAbilityId, out int triggerTextBlockId) && triggerTextBlockId > 0)
         {
@@ -2503,13 +2507,13 @@ public partial class CommandParser
 
     // Run a monster-triggered ability-148 textblock. With no recipients (a non-area-rooted chain) it runs once for
     // the acting session (_player). With recipients (an area-rooted death chain — every quest-delivering
-    // DeathSpell temp is area) it runs once per engaged player, each in a CommandParser bound to THEIR
+    // DeathSpell temp is area) it runs once per player in the room, each in a CommandParser bound to THEIR
     // session so the quest verbs (giveability/checkability/takeitem/giveitem) act on that player — mirroring
     // the per-holder delivery. Each player's block self-gates on stage/alignment (wrong-stage/already-
     // advanced players no-op), so a redundant re-run (e.g. the registry backstop) is idempotent.
     private async Task RunTriggeredTextBlockForRecipientsAsync(int textBlockId, IReadOnlyList<Player>? recipients)
     {
-        // An EMPTY list (as opposed to none) is a killerless death that nobody was fighting: the area temp
+        // An EMPTY list (as opposed to none) is a death with no living player in the room: the area temp
         // landed on no one, so no one runs the block — not even the session the cast was rendered through.
         if (recipients == null)
         {

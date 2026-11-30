@@ -9,7 +9,7 @@ namespace mmudreborn.UnitTests;
 
 // A monster that dies with no killer — bled out by a weapon proc or a cast DoT, poisoned, dropped by an
 // exit trap — still casts its DeathSpell. Stock's kill routine casts it on every monster death and never
-// passes the killer, so a quest boss that bleeds out still delivers its quest to the players fighting it,
+// passes the killer, so a quest boss that bleeds out still delivers its quest to the players in its room,
 // and a monster that summons on death still summons. We used to skip the DeathSpell on these deaths.
 public sealed class KillerlessMonsterDeathSpellTests
 {
@@ -54,24 +54,25 @@ public sealed class KillerlessMonsterDeathSpellTests
         Assert.True(blast >= 0 && blast < death && death < award, string.Join(" | ", client.Lines));
     }
 
+    // Stock's area temp lands on every player in the room, fighting or not (its target count marks the whole
+    // room), so a bystander runs the quest block too.
     [Fact]
-    public void Every_fighter_gets_the_quest_and_a_bystander_does_not()
+    public void Every_player_in_the_room_gets_the_quest_fighting_or_not()
     {
         var (world, boss) = BuildBleedingBoss(QuestTempSpellId);
         var (first, _) = AddPlayer(world, "Rook", inCombatWith: boss);
         var (second, _) = AddPlayer(world, "Wren", inCombatWith: boss);
-        var (bystander, bystanderClient) = AddPlayer(world, "Flint", inCombatWith: null, inCombat: false);
+        var (bystander, _) = AddPlayer(world, "Flint", inCombatWith: null, inCombat: false);
 
         world.AdvanceMediumTicksForTests(1);
 
         Assert.Equal(1, first.GetQuestAbilityValue(QuestFlag));
         Assert.Equal(1, second.GetQuestAbilityValue(QuestFlag));
-        Assert.Equal(0, bystander.GetQuestAbilityValue(QuestFlag));
-        Assert.DoesNotContain(bystanderClient.Lines, line => line.Contains("A dying curse rings out."));
+        Assert.Equal(1, bystander.GetQuestAbilityValue(QuestFlag));
     }
 
     [Fact]
-    public void A_boss_that_bleeds_out_with_only_a_bystander_present_gives_nobody_the_quest()
+    public void A_boss_that_bleeds_out_with_only_a_bystander_present_still_gives_them_the_quest()
     {
         var (world, boss) = BuildBleedingBoss(QuestTempSpellId);
         var (bystander, _) = AddPlayer(world, "Flint", inCombatWith: null, inCombat: false);
@@ -79,7 +80,22 @@ public sealed class KillerlessMonsterDeathSpellTests
         world.AdvanceMediumTicksForTests(1);
 
         Assert.True(boss.IsDead);
-        Assert.Equal(0, bystander.GetQuestAbilityValue(QuestFlag));
+        Assert.Equal(1, bystander.GetQuestAbilityValue(QuestFlag));
+    }
+
+    // The area cast reaches only the boss's room: a player elsewhere (even one our DoT kill credit names as
+    // the killer — stock's DoT kill has none) is not a recipient, and neither is one already at death HP.
+    [Fact]
+    public void The_death_spell_reaches_only_living_players_in_the_bosss_room()
+    {
+        var (world, boss) = BuildBleedingBoss(QuestTempSpellId);
+        var (inRoom, _) = AddPlayer(world, "Rook", inCombatWith: boss);
+        var (dying, _) = AddPlayer(world, "Wren", inCombatWith: null, inCombat: false);
+        dying.CurrentHP = Player.DeathHP;
+        var (elsewhere, _) = AddPlayer(world, "Flint", inCombatWith: null, inCombat: false);
+        elsewhere.CurrentRoomNumber = 2;
+
+        Assert.Equal([inRoom], world.GetMonsterDeathSpellRecipients(boss));
     }
 
     [Fact]
