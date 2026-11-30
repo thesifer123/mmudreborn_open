@@ -3,6 +3,9 @@ using Xunit;
 
 namespace mmudreborn.UnitTests;
 
+// MaxWeaponSwingsPerRound is process-wide (SYSOP CONFIGURE MAXSWINGS); tests that change it share a
+// non-parallel collection with every other unit test that reads it, and always restore it.
+[Collection(SwingCapCollection.Name)]
 public sealed class WeaponSwingPreviewCalculatorTests
 {
     [Fact]
@@ -160,17 +163,51 @@ public sealed class WeaponSwingPreviewCalculatorTests
     }
 
     [Fact]
-    public void CalculateRound_caps_swings_at_six_for_extremely_fast_attackers()
+    public void CalculateRound_caps_swings_at_the_configured_default_of_six()
     {
-        // With a huge leftover and a fast weapon at the EU floor (200), the raw budget would
-        // produce more than 6 swings; the stock attack loop caps at 6.
+        // With a huge leftover and a fast weapon at the EU floor (200), the raw budget would produce
+        // 7 swings; the default MAXSWINGS (6, stock) caps it.
         var round = WeaponSwingPreviewCalculator.CalculateRound(
             energyUse: 50,             // pre-clamp; method floors to 200 internally
             currentEnergyRemainder: 500,
             maxStamina: 1000);
 
-        Assert.Equal(WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound, round.Swings);
-        Assert.Equal(6, WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound);
+        Assert.Equal(6, WeaponSwingPreviewCalculator.DefaultMaxSwingsPerRound);
+        Assert.Equal(WeaponSwingPreviewCalculator.DefaultMaxSwingsPerRound, WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound);
+        Assert.Equal(6, round.Swings);
+    }
+
+    [Fact]
+    public void Max_swings_setting_is_clamped_to_its_configurable_range()
+    {
+        try
+        {
+            WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound = 0;
+            Assert.Equal(WeaponSwingPreviewCalculator.MinConfigurableMaxSwings, WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound);
+
+            WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound = 99;
+            Assert.Equal(WeaponSwingPreviewCalculator.MaxConfigurableMaxSwings, WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound);
+        }
+        finally
+        {
+            WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound = WeaponSwingPreviewCalculator.DefaultMaxSwingsPerRound;
+        }
+    }
+
+    [Fact]
+    public void Monster_round_cap_follows_the_max_swings_setting()
+    {
+        // CombatEngine.MAX_SWINGS bounds the monster round loop; it must track SYSOP CONFIGURE MAXSWINGS.
+        Assert.Equal(6, CombatEngine.MAX_SWINGS);
+        try
+        {
+            WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound = 3;
+            Assert.Equal(3, CombatEngine.MAX_SWINGS);
+        }
+        finally
+        {
+            WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound = WeaponSwingPreviewCalculator.DefaultMaxSwingsPerRound;
+        }
     }
 
     [Fact]
@@ -199,14 +236,25 @@ public sealed class WeaponSwingPreviewCalculatorTests
     }
 
     [Fact]
-    public void ConsumeSwingRound_caps_at_six_and_keeps_overshoot_in_the_pool()
+    public void ConsumeSwingRound_caps_at_the_configured_max_and_keeps_overshoot_in_the_pool()
     {
-        // An overshot pool (e.g. fresh combatant after PrepareCombatRound) can burst to 6 swings;
-        // the unused remainder stays in the pool (stock keeps the overshoot — no modulo discard).
+        // An overshot pool can burst past the cap; the unused remainder stays in the pool (stock keeps
+        // the overshoot — no modulo discard). Default cap 6 (stock); configured to 5 the same pool yields 5.
         var round = WeaponSwingPreviewCalculator.ConsumeSwingRound(energyUse: 200, currentEnergy: 2000);
+        Assert.Equal(6, round.Swings);
+        Assert.Equal(800, round.NextEnergyRemainder);   // 2000 - 6*200 retained
 
-        Assert.Equal(6, round.Swings);          // capped
-        Assert.Equal(800, round.NextEnergyRemainder); // 2000 - 6*200 retained
+        try
+        {
+            WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound = 5;
+            var capped = WeaponSwingPreviewCalculator.ConsumeSwingRound(energyUse: 200, currentEnergy: 2000);
+            Assert.Equal(5, capped.Swings);
+            Assert.Equal(1000, capped.NextEnergyRemainder);
+        }
+        finally
+        {
+            WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound = WeaponSwingPreviewCalculator.DefaultMaxSwingsPerRound;
+        }
     }
 
     [Fact]
@@ -221,4 +269,10 @@ public sealed class WeaponSwingPreviewCalculatorTests
         Assert.Equal(0, empty.Swings);
         Assert.Equal(0, empty.NextEnergyRemainder);
     }
+}
+
+[CollectionDefinition(SwingCapCollection.Name, DisableParallelization = true)]
+public sealed class SwingCapCollection
+{
+    public const string Name = "SwingCap";
 }

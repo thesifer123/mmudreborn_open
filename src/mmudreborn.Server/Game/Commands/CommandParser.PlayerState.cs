@@ -1606,12 +1606,10 @@ public partial class CommandParser
             extraDamagePerHit));
     }
 
-    // The swing count the damage columns multiply by. Capped at 5 so a very fast weapon's projected
-    // round damage stays a sane headline number rather than the 6-swing theoretical maximum.
-    private const double MaxProjectedRoundSwings = 5.0;
-
+    // The swing count the damage columns multiply by: capped at the same per-round maximum the live
+    // swing loop uses (SYSOP CONFIGURE MAXSWINGS), so the projection matches what combat delivers.
     private static double EffectiveProjectedSwings(double averageSwings)
-        => Math.Min(averageSwings, MaxProjectedRoundSwings);
+        => Math.Min(averageSwings, WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound);
 
     private static string FormatSwingDisplay(double swings)
     {

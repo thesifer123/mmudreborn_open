@@ -683,6 +683,8 @@ public partial class GameWorld : IBbsDoorContext
         PvpLevelRange = Math.Max(0, PlayerRepo.GetServerSettingInt("PvpLevelRange", 9));
         DeathSetting = Player.NormalizeDeathHP(PlayerRepo.GetServerSettingInt("DeathSetting", Player.DefaultDeathHP));
         Player.ConfigureDeathHP(DeathSetting);
+        WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound =
+            PlayerRepo.GetServerSettingInt("MaxSwings", WeaponSwingPreviewCalculator.DefaultMaxSwingsPerRound);
         MonsterExperienceRate = Math.Max(1, PlayerRepo.GetServerSettingInt("MonsterExperienceRate", 1));
         RerollKeepExperiencePercent = Math.Clamp(PlayerRepo.GetServerSettingInt("RerollKeepExperiencePercent", 0), 0, 100);
         MonsterGenerationRateSeconds = Math.Clamp(PlayerRepo.GetServerSettingInt("MonsterGenRateSeconds", 5), 1, 3600);
@@ -2480,6 +2482,16 @@ public partial class GameWorld : IBbsDoorContext
     {
         PvpLevelRange = Math.Max(0, levels);
         PlayerRepo.SetServerSettingInt("PvpLevelRange", PvpLevelRange);
+    }
+
+    // Most swings a player takes per combat round (SYSOP CONFIGURE MAXSWINGS). The value lives on
+    // WeaponSwingPreviewCalculator so the static swing loop and the stat projections share it.
+    public int MaxSwingsPerRound => WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound;
+
+    public void SetMaxSwingsPerRound(int swings)
+    {
+        WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound = swings;
+        PlayerRepo.SetServerSettingInt("MaxSwings", WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound);
     }
 
     public void SetDeathSetting(int deathHp)

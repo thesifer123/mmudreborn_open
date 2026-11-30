@@ -10,7 +10,9 @@ namespace mmudreborn.Game.Combat;
 
 public class CombatEngine
 {
-    public const int MAX_SWINGS = 6;
+    // Most swings any combatant (player or monster) takes in one round: the SYSOP CONFIGURE MAXSWINGS
+    // setting, default 6 (stock). One value, so player and monster rounds and the stat sheets agree.
+    public static int MAX_SWINGS => WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound;
     // Departing free swing:
     // evil NPCs (align 6) do not get the departing free swing against players whose EvilPoints
     // are >= 80. This is the player's EVIL POINTS, not their level —
@@ -1110,7 +1112,7 @@ public class CombatEngine
         double dmgMultMin = 1.0, double dmgMultMax = 1.0)
     {
         var avgDmg = (weaponMin * preRollMinMod * dmgMultMin + weaponMax * preRollMaxMod * dmgMultMax) / 2.0;
-        var rndDmg = (int)(avgDmg * Math.Min(swings, MAX_SWINGS));
+        var rndDmg = (int)(avgDmg * Math.Min(swings, WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound));
         return rndDmg;
     }
 
@@ -1621,7 +1623,7 @@ public class CombatEngine
         // jumpkick (attack-type 3). The AC half (PartyDefenceModifier, folded into targetAC) still applies.
         int unarmedAccuracy = attacker.GetBaseAccuracy(cls.CombatLvl)
             + (attackKind == AttackType.Jumpkick ? 0 : attacker.PartyAccuracyModifier);
-        for (int index = 0; index < Math.Min(swings, MAX_SWINGS); index++)
+        for (int index = 0; index < Math.Min(swings, WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound); index++)
         {
             var calc = CalculateAttack(unarmedAccuracy, targetAC, targetDodge, unarmedMin, unarmedMax, crits, attackKind, targetDamageResist, defenderDodgeSkill: target.GetCombatDodgeSkill(), attackerDefenseless: IsSmashDefenseless(attacker), defenderDefenseless: IsSmashDefenseless(target));
 
@@ -1830,7 +1832,7 @@ public class CombatEngine
         int unarmedAccuracy = player.GetBaseAccuracy(cls.CombatLvl)
             + (atkType == AttackType.Jumpkick ? 0 : player.PartyAccuracyModifier);
 
-        for (int i = 0; i < Math.Min(swings, MAX_SWINGS); i++)
+        for (int i = 0; i < Math.Min(swings, WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound); i++)
         {
             // Each swing goes through the attack resolver with the appropriate type
             var calc = CalculateAttack(unarmedAccuracy, defAC, defDodge, unarmedMin, unarmedMax, crits, atkType, GetEffectiveMonsterDamageResist(monster), defenderDodgeSkill: monster.EffectiveDodgeSkill, attackerDefenseless: IsSmashDefenseless(player), defenderDefenseless: IsSmashDefenseless(monster));

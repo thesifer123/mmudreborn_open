@@ -3323,6 +3323,7 @@ public partial class CommandParser
     private static readonly (string Key, string Help)[] ConfigureHelpEntries =
     {
         ("PVPLEVEL", "PvP level range. A player may only attack (or be attacked by) others within this many character levels. Larger = more open PvP."),
+        ("MAXSWINGS", "Most melee swings a player or monster takes in one combat round (" + WeaponSwingPreviewCalculator.MinConfigurableMaxSwings + "-" + WeaponSwingPreviewCalculator.MaxConfigurableMaxSwings + "). Default " + WeaponSwingPreviewCalculator.DefaultMaxSwingsPerRound + " (stock). `stat` and `stat all` project damage with the same cap. Monster rounds use the same cap."),
         ("DEATH", "Death HP threshold -- the HP a character bottoms out at when killed (how far below 0 before they die). Stock -10."),
         ("MONSTERXP", "Monster experience multiplier. Every monster XP award is multiplied by this. 1 = normal/stock, 10 = 10x leveling."),
         ("REROLLXP", "Reroll XP retention (0-100). Percent of experience a character keeps when they reroll. 40 = keep 40%."),
@@ -3434,6 +3435,7 @@ public partial class CommandParser
             await _client.SendLineAsync("[SYSOP CONFIGURE]");
             await _client.SendLineAsync($"  PVP LEVEL RANGE: {_world.PvpLevelRange}");
             await _client.SendLineAsync($"  DEATH SETTING: {_world.DeathSetting}");
+            await _client.SendLineAsync($"  MAXSWINGS: {_world.MaxSwingsPerRound} (most swings a player or monster takes per round; stock {WeaponSwingPreviewCalculator.DefaultMaxSwingsPerRound})");
             await _client.SendLineAsync($"  MONSTER XP RATE: {_world.MonsterExperienceRate}x");
             await _client.SendLineAsync($"  REROLLXP KEEP: {_world.RerollKeepExperiencePercent}%");
             await _client.SendLineAsync($"  LEVELAHEAD: {FormatLevelAheadCap(_world.LevelAheadCap)}");
@@ -3459,6 +3461,7 @@ public partial class CommandParser
             await _client.SendLineAsync($"  BUGTRACKER: {(_world.BugTrackerEnabled ? "ON" : "OFF")} (player bug-report tooling; non-stock)");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE PVPLEVEL <levels>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE DEATH <minimum-hp>");
+            await _client.SendLineAsync($"Syntax: SYSOP CONFIGURE MAXSWINGS <{WeaponSwingPreviewCalculator.MinConfigurableMaxSwings}-{WeaponSwingPreviewCalculator.MaxConfigurableMaxSwings}>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE MONSTERXP <multiplier>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE REROLLXP <0-100>");
             await _client.SendLineAsync($"Syntax: SYSOP CONFIGURE LEVELAHEAD <0-{GameWorld.MaxLevelAheadCap}>  (0 = OFF)");
@@ -3836,6 +3839,26 @@ public partial class CommandParser
             await _client.SendLineAsync($"BUGTRACKER set to {(_world.BugTrackerEnabled ? "ON (bug/bugs/showbug/… available)" : "OFF (all bug verbs unrecognized)")}.");
             return;
         }
+        if (setting is "maxswings" or "swings" or "maxswing")
+        {
+            if (tokens.Length == 1)
+            {
+                await _client.SendLineAsync($"MAXSWINGS is currently {_world.MaxSwingsPerRound}.");
+                return;
+            }
+
+            if (!int.TryParse(tokens[1], out var swings)
+                || swings < WeaponSwingPreviewCalculator.MinConfigurableMaxSwings
+                || swings > WeaponSwingPreviewCalculator.MaxConfigurableMaxSwings)
+            {
+                await _client.SendLineAsync($"Syntax: SYSOP CONFIGURE MAXSWINGS <{WeaponSwingPreviewCalculator.MinConfigurableMaxSwings}-{WeaponSwingPreviewCalculator.MaxConfigurableMaxSwings}>");
+                return;
+            }
+
+            _world.SetMaxSwingsPerRound(swings);
+            await _client.SendLineAsync($"MAXSWINGS set to {_world.MaxSwingsPerRound}.");
+            return;
+        }
         if (setting is "pvp" or "pvplevel" or "pvplevels")
         {
             if (tokens.Length == 1)
@@ -4116,6 +4139,7 @@ public partial class CommandParser
         await _client.SendLineAsync("[SYSOP CONFIGURE]");
         await _client.SendLineAsync($"  PVP LEVEL RANGE: {_world.PvpLevelRange}");
         await _client.SendLineAsync($"  DEATH SETTING: {_world.DeathSetting}");
+        await _client.SendLineAsync($"  MAXSWINGS: {_world.MaxSwingsPerRound} (most swings a player or monster takes per round; stock {WeaponSwingPreviewCalculator.DefaultMaxSwingsPerRound})");
         await _client.SendLineAsync($"  MONSTER XP RATE: {_world.MonsterExperienceRate}x");
         await _client.SendLineAsync($"  REROLLXP KEEP: {_world.RerollKeepExperiencePercent}%");
         await _client.SendLineAsync($"  LEVELAHEAD: {FormatLevelAheadCap(_world.LevelAheadCap)}");
@@ -4129,6 +4153,7 @@ public partial class CommandParser
         await _client.SendLineAsync($"  CLEANUP TIME: {_world.DailyCleanupTime:HH:mm}");
         await _client.SendLineAsync("Syntax: SYSOP CONFIGURE PVPLEVEL <levels>");
         await _client.SendLineAsync("Syntax: SYSOP CONFIGURE DEATH <minimum-hp>");
+        await _client.SendLineAsync($"Syntax: SYSOP CONFIGURE MAXSWINGS <{WeaponSwingPreviewCalculator.MinConfigurableMaxSwings}-{WeaponSwingPreviewCalculator.MaxConfigurableMaxSwings}>");
         await _client.SendLineAsync("Syntax: SYSOP CONFIGURE MONSTERXP <multiplier>");
         await _client.SendLineAsync("Syntax: SYSOP CONFIGURE REROLLXP <0-100>");
         await _client.SendLineAsync($"Syntax: SYSOP CONFIGURE LEVELAHEAD <0-{GameWorld.MaxLevelAheadCap}>  (0 = OFF)");

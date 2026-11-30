@@ -356,7 +356,8 @@ public partial class CommandParser
             int maxDamage = Math.Max(minDamage, rawMax - playerDamageResist);
 
             int energyCost = CombatEngine.GetMonsterAttackEnergyCost(target, attack);
-            int swings = Math.Clamp(energyCap / Math.Max(1, energyCost), 0, WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound);
+            // A monster's round runs up to CombatEngine.MAX_SWINGS swings (SYSOP CONFIGURE MAXSWINGS).
+            int swings = Math.Clamp(energyCap / Math.Max(1, energyCost), 0, CombatEngine.MAX_SWINGS);
 
             double landRate = (hitPercent / 100.0) * (1.0 - (dodgePercent / 100.0));
             double slotPerRound = swings * landRate * ((minDamage + maxDamage) / 2.0);

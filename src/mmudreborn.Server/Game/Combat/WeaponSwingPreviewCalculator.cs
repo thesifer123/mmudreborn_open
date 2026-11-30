@@ -10,8 +10,22 @@ public readonly record struct WeaponSwingRound(int Swings, int NextEnergyRemaind
 
 public static class WeaponSwingPreviewCalculator
 {
-    // The attack loops run up to 6 swings per round.
-    public const int MaxWeaponSwingsPerRound = 6;
+    // Most swings a player OR monster takes in one combat round. Stock is 6: each of stock's attack loops (player
+    // vs monster, player vs player, monster vs player) tests `5 < n` before a pre-increment, so it swings 6 times. This is
+    // the default for SYSOP CONFIGURE MAXSWINGS, persisted as the "MaxSwings" server setting. The live
+    // swing loop and every `stat`/`stat all` projection read this one value, so the sheet can never
+    // promise a swing the engine won't take. CombatEngine.MAX_SWINGS (the monster round loop) reads it too.
+    public const int DefaultMaxSwingsPerRound = 6;
+    public const int MinConfigurableMaxSwings = 1;
+    public const int MaxConfigurableMaxSwings = 10;
+
+    private static int _maxWeaponSwingsPerRound = DefaultMaxSwingsPerRound;
+
+    public static int MaxWeaponSwingsPerRound
+    {
+        get => _maxWeaponSwingsPerRound;
+        set => _maxWeaponSwingsPerRound = Math.Clamp(value, MinConfigurableMaxSwings, MaxConfigurableMaxSwings);
+    }
 
     // Energy use is clamped to a floor of 200 before swing budgeting.
     // Quick & Deadly detection still uses the pre-clamp EU.
@@ -109,7 +123,7 @@ public static class WeaponSwingPreviewCalculator
     /// The per-round swing budget. Mirrors the energy-use calculation plus the attack loop:
     ///   - EU is clamped to a floor of <see cref="MinimumEffectiveEnergyUse"/> (200).
     ///   - Budget = leftover stamina + per-round regen (`maxStamina`).
-    ///   - Swing count is capped at <see cref="MaxWeaponSwingsPerRound"/> (6).
+    ///   - Swing count is capped at <see cref="MaxWeaponSwingsPerRound"/> (SYSOP CONFIGURE MAXSWINGS, default 6).
     /// </summary>
     public static WeaponSwingRound CalculateRound(int energyUse, int currentEnergyRemainder, int maxStamina)
     {
@@ -127,7 +141,7 @@ public static class WeaponSwingPreviewCalculator
     /// Unlike <see cref="CalculateRound"/> — a stateless preview that re-adds the 1000
     /// cap every round — this does NOT regenerate; the per-round refill lives in
     /// Player/MonsterInstance.PrepareCombatRound. It only consumes:
-    ///   swings = min(6, pool / EU);  remaining = pool - swings*EU.
+    ///   swings = min(MaxWeaponSwingsPerRound, pool / EU);  remaining = pool - swings*EU.
     /// EU is clamped to [200, maxStamina]. There is NO opening-round burst: PrepareCombatRound only
     /// adds the cap when the pool is below it (the stock energy guard), so a combatant engaging at a
     /// full pool starts with exactly one cap, not two. Carried remainder (&lt; EU ≤ cap) is topped up

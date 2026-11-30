@@ -10,9 +10,10 @@ namespace mmudreborn.UnitTests;
 /// The fighter marshal takes the no-weapon branch and computes
 /// energy use with the bare-fist "weapon speed" 1200 and no strength requirement;
 /// the resulting EU then feeds the same per-round loop as an equipped weapon
-/// (both attack loops gate on the same 6-swing cap), so bare fists
-/// scale from 1 up to 6 swings a round with level, agility and encumbrance.
+/// (both attack loops gate on the same MAXSWINGS cap, default 6), so bare fists
+/// scale from 1 up to that cap a round with level, agility and encumbrance.
 /// </summary>
+[Collection(SwingCapCollection.Name)]
 public sealed class WeaponlessSwingBudgetTests
 {
     [Fact]
