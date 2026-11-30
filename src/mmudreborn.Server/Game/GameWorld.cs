@@ -1514,6 +1514,11 @@ public partial class GameWorld : IBbsDoorContext
                 var deadNpc = monsters.FirstOrDefault(monster => monster.IsPermanentNPC && monster.Template.Number == npcTemplate.Number);
                 if (deadNpc != null)
                 {
+                    // The revived primary takes the current template, as a fresh spawn would: without
+                    // this a `reloaddata` never reached a room's resident monster (its stats, limit or
+                    // timer) until a restart, because the same instance is revived here forever.
+                    deadNpc.Template = npcTemplate;
+                    deadNpc.MaxHP = npcTemplate.HP;
                     deadNpc.CurrentHP = deadNpc.MaxHP;
                     // A revive means it has already died once (last-death stamp set), so the guarantee
                     // is off and treasure rerolls normally — ShouldGuaranteeFirstDrop returns false here.

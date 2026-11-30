@@ -42,6 +42,11 @@ public partial class GameWorld
     // ledger entries never affect respawn timing.
     private void RecordLimitedMonsterDeath(Monster template)
     {
+        // Judge by the CURRENT template: an instance keeps the template it spawned with, so after a
+        // `reloaddata` that raised a boss's GameLimit its live instance still said 0 and its death was
+        // never stamped — the RegenTime gate never closed and the boss came straight back.
+        if (Database.Monsters.TryGetValue(template.Number, out var current))
+            template = current;
         if (template.GameLimit <= 0)
             return;
 
