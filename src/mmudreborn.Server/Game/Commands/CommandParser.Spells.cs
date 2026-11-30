@@ -926,6 +926,11 @@ public partial class CommandParser
 
             await SendSpellStartMessagesAsync(spell, playerTarget.Name, playerTarget);
 
+            // The CastMsgB lines ("You cast hold person on X!" / "X casts hold person on you!") still print
+            // for a no-harm cast — only the damage is skipped (see the monster path).
+            if (CanUseSingleTargetDamageCastMessage(spell))
+                await SendPlayerDamageSpellMessagesAsync(spell, playerTarget, RollSpellLevelScaledAmount(spell));
+
             // The victim also sees the ability-115 Line3 status line.
             string? controlOngoing = ResolveSpellOngoingStatusLine(spell, playerTarget.Name);
             if (controlOngoing != null)
@@ -1168,6 +1173,14 @@ public partial class CommandParser
                 _player.CurrentMana -= spell.ManaCost;
                 await FireOneProjectileAsync();
             }
+        }
+        else if (CanUseSingleTargetDamageCastMessage(spell))
+        {
+            // A no-harm control spell still announces itself through its CastMsgB lines ("You cast hold
+            // person on the orc rogue!") — only the HP loss is skipped. Those lines used to ride on the
+            // phantom projectile; dropping the projectile left the cast silent, so a hold that landed looked
+            // exactly like one that did nothing. The magnitude fills any %d slot, as the projectile did.
+            await SendMonsterDamageSpellMessagesAsync(spell, targetMonster, RollSpellLevelScaledAmount(spell));
         }
 
         if (!targetMonster.IsDead && SpellIsKnockdown(spell))
