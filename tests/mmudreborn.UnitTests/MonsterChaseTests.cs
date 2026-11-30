@@ -96,6 +96,72 @@ public sealed class MonsterChaseTests
         Assert.Equal(1, unlocked.RoomNumber);
     }
 
+    // A chased monster could vanish — no death, no drops, no instance left anywhere. The immediate follow
+    // moved monsters between room lists OUTSIDE the monster lock, so it raced the
+    // medium tick, which drops empty room lists under that lock. A chaser added to a list the tick had just
+    // dropped (or lost from a List<T> written by two threads at once) belongs to no room and is collected.
+    [Fact]
+    public void A_monster_chasing_back_and_forth_during_world_ticks_is_never_lost_from_the_rooms()
+    {
+        var (world, player) = BuildCorridor();
+        var hunter = SpawnHunter(world, room: 1, lockedOn: true);
+        var room1 = world.GetRoom(1, 1)!;
+        var room2 = world.GetRoom(1, 2)!;
+        var north = room1.GetExitDefinitions().Values.Single(e => e.Direction == "north");
+        var south = room2.GetExitDefinitions().Values.Single(e => e.Direction == "south");
+
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        Exception? tickFailure = null;
+        var ticker = Task.Run(() =>
+        {
+            try
+            {
+                while (!stop.IsCancellationRequested)
+                    world.AdvanceMediumTicksForTests(1);
+            }
+            catch (Exception ex) { tickFailure = ex; }
+        });
+
+        int chases = 0;
+        while (!stop.IsCancellationRequested && IsListedInItsRoom(world, hunter))
+        {
+            bool inRoom1 = hunter.RoomNumber == 1;
+            WalkTo(player, inRoom1 ? 2 : 1);
+            world.ResolveMonsterPursuit(player, inRoom1 ? room1 : room2, inRoom1 ? north : south);
+            chases++;
+        }
+
+        stop.Cancel();
+        ticker.Wait();
+
+        Assert.Null(tickFailure);
+        Assert.True(IsListedInItsRoom(world, hunter),
+            $"the hunter dropped out of every room list after {chases} chases (it thinks it is in room {hunter.RoomNumber})");
+    }
+
+    private static bool IsListedInItsRoom(GameWorld world, MonsterInstance monster)
+        => world.GetMonstersInRoom(monster.MapNumber, monster.RoomNumber).Contains(monster);
+
+    // Existing behaviour with no direct test: a chase into a room with all 15 monster slots taken is refused,
+    // and the chaser stays put and listed where it was.
+    [Fact]
+    public void A_chase_into_a_full_room_leaves_the_monster_where_it_was()
+    {
+        var (world, player) = BuildCorridor();
+        var hunter = SpawnHunter(world, room: 1, lockedOn: true);
+        for (int i = 0; i < 15; i++)
+            SpawnHunter(world, room: 2, lockedOn: false);
+        var fromRoom = world.GetRoom(1, 1)!;
+        var exit = fromRoom.GetExitDefinitions().Values.Single(e => e.Direction == "north");
+        WalkTo(player, 2);
+
+        var followed = world.ResolveMonsterPursuit(player, fromRoom, exit);
+
+        Assert.Empty(followed);
+        Assert.Equal(1, hunter.RoomNumber);
+        Assert.Contains(hunter, world.GetMonstersInRoom(1, 1));
+    }
+
     // Rooms 1 - 2 - 3 in a line (north / south), all open to the hunter's group, and the player in room 1.
     private static (GameWorld World, Player Player) BuildCorridor()
     {

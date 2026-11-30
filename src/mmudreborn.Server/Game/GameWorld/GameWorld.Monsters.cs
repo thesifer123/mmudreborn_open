@@ -535,29 +535,43 @@ public partial class GameWorld
             return followed;
 
         var from = (fromRoom.MapNumber, fromRoom.RoomNumber);
-        List<MonsterInstance> lockedOn;
+
+        // The moves happen under the monster lock, like every other change to the room lists: this runs on
+        // the walking player's session thread, and moving monsters between rooms unlocked raced the medium
+        // tick, which drops empty room lists under the lock. A chaser added to a list the tick had just
+        // dropped belonged to no room and was garbage-collected — the monster simply vanished, with no death
+        // and no drops. The lines are sent once the lock is released, chaser first.
+        var chaserLines = new List<MonsterMovementAnnouncement>();
+        var dragLines = new List<List<MonsterMovementAnnouncement>>();
         lock (_monsterLock)
         {
-            lockedOn = _roomMonsters.TryGetValue(from, out var list)
+            var lockedOn = _roomMonsters.TryGetValue(from, out var list)
                 ? list.Where(m => !m.IsDead && !m.HasPlayerOwner && m.IsLockedOnTarget(player.Name)).ToList()
                 : [];
+
+            // A Leader's drag can move a monster that is itself locked on; `moved` stops it following twice.
+            var moved = new HashSet<MonsterInstance>();
+            foreach (var monster in lockedOn)
+            {
+                if (moved.Contains(monster))
+                    continue;
+
+                if (_rng.Next(0, 100) >= monster.Template.FollowPercent)   // genrdn(0,100) < FollowPercent
+                    continue;
+
+                var dragAnnouncements = new List<MonsterMovementAnnouncement>();
+                var movedHere = TryChaseThroughExit(monster, player, from, destinationRoom, exit, moved, dragAnnouncements, chaserLines);
+                if (movedHere.Count > 0)
+                    dragLines.Add(dragAnnouncements);
+                followed.AddRange(movedHere);
+            }
         }
 
-        // A Leader's drag can move a monster that is itself locked on; `moved` stops it following twice.
-        var moved = new HashSet<MonsterInstance>();
-        foreach (var monster in lockedOn)
+        for (int i = 0; i < chaserLines.Count; i++)
         {
-            if (moved.Contains(monster))
-                continue;
-
-            if (_rng.Next(0, 100) >= monster.Template.FollowPercent)   // genrdn(0,100) < FollowPercent
-                continue;
-
-            var dragAnnouncements = new List<MonsterMovementAnnouncement>();
-            var movedHere = TryChaseThroughExit(monster, player, from, destinationRoom, exit, moved, dragAnnouncements, broadcastChaser: true);
-            if (dragAnnouncements.Count > 0)
-                AnnounceMonsterMovements(dragAnnouncements);
-            followed.AddRange(movedHere);
+            AnnounceChaserMovement(chaserLines[i]);
+            if (dragLines[i].Count > 0)
+                AnnounceMonsterMovements(dragLines[i]);
         }
 
         return followed;
@@ -567,10 +581,11 @@ public partial class GameWorld
     // is held (IsHeldInPlaceByMover); a follower anchored to its leader, a Stationary monster, an incompatible room or exit, or a full room stop it;
     // the exit's trap fires on it before it claims a slot. Returns everything that moved (the chaser and
     // any group it dragged), empty if it stayed. The chaser's own lines are broadcast at once when asked
-    // (the immediate follow); otherwise they join `announcements` with the dragged members'.
+    // (the immediate follow, via `chaserLines`); otherwise they join `announcements` with the dragged members'.
+    // Caller holds _monsterLock; nothing here broadcasts.
     private List<MonsterInstance> TryChaseThroughExit(MonsterInstance monster, Player player, (int Map, int Room) from,
         Room destinationRoom, RoomExitDefinition exit, HashSet<MonsterInstance> moved,
-        List<MonsterMovementAnnouncement> announcements, bool broadcastChaser)
+        List<MonsterMovementAnnouncement> announcements, List<MonsterMovementAnnouncement>? chaserLines = null)
     {
         if (IsHeldInPlaceByMover(monster))
             return [];
@@ -595,10 +610,8 @@ public partial class GameWorld
             return [];
 
         moved.Add(monster);
-        if (broadcastChaser)
-            MoveMonsterPursuit(monster, player, from, to, exit.Direction);
-        else
-            announcements.Add(MoveMonster(monster, from, to, exit.Direction));
+        var chaserMove = MoveMonster(monster, from, to, exit.Direction);
+        (chaserLines ?? announcements).Add(chaserMove);
 
         // A Leader drags its group along the chase.
         var dragged = DragGroupFollowers(monster, from, to, exit, moved, announcements);
@@ -635,7 +648,7 @@ public partial class GameWorld
         if (exit == null || destinationRoom == null)
             return true;
 
-        var moved = TryChaseThroughExit(monster, target, from, destinationRoom, exit, [], _sweepMovementAnnouncements, broadcastChaser: false);
+        var moved = TryChaseThroughExit(monster, target, from, destinationRoom, exit, [], _sweepMovementAnnouncements);
         return moved.Count == 0;
     }
 
@@ -1805,39 +1818,20 @@ public partial class GameWorld
         AnnounceMonsterMovements(announcements);
     }
 
-    private void MoveMonsterPursuit(MonsterInstance monster, Player player, (int Map, int Room) from, (int Map, int Room) to, string direction)
+    // The immediate follow's own lines for the chaser (its room change already made under the lock by
+    // MoveMonster — pursuit frees no lair slot and arms no timer either, death-only).
+    // A monster chasing a player into a room prints the SAME generic movement line
+    // as a wander (verified in stock: "nasty skeletal warrior moves into the room from the west").
+    // There is no "follows <player>" message and the per-monster MoveMsg is not used here.
+    private void AnnounceChaserMovement(MonsterMovementAnnouncement move)
     {
-        // Pursuit (kiting) does not free the lair slot or arm its timer either — death-only, as above.
-        if (_roomMonsters.TryGetValue(from, out var fromList))
-        {
-            fromList.Remove(monster);
-            if (fromList.Count == 0)
-                _roomMonsters.TryRemove(from, out _);
-        }
-
-        if (!_roomMonsters.ContainsKey(to))
-            _roomMonsters[to] = [];
-        _roomMonsters[to].Add(monster);
-
-        monster.MapNumber = to.Map;
-        monster.RoomNumber = to.Room;
-        monster.LastMoveDirection = direction;
-        monster.RecordMovementTrail(to.Map, to.Room);
-
-        string name = string.IsNullOrWhiteSpace(monster.DisplayName)
-            ? monster.Template.Name
-            : monster.DisplayName;
-
-        // A monster chasing a player into a room prints the SAME generic movement line
-        // as a wander (verified in stock: "nasty skeletal warrior moves into the room from the west").
-        // There is no "follows <player>" message and the per-monster MoveMsg is not used here.
-        BroadcastToRoom(from.Map, from.Room,
-            $"{MudAnsi.Green}{FormatMonsterDepartureMessage(name, direction)}{MudAnsi.Reset}",
+        BroadcastToRoom(move.FromMap, move.FromRoom,
+            $"{MudAnsi.Green}{FormatMonsterDepartureMessage(move.Name, move.Direction)}{MudAnsi.Reset}",
             reprompt: true,
             prependLineBreak: true);
 
-        BroadcastToRoom(to.Map, to.Room,
-            $"{MudAnsi.Green}{FormatMonsterArrivalMessage(name, GetOppositeDirection(direction))}{MudAnsi.Reset}",
+        BroadcastToRoom(move.ToMap, move.ToRoom,
+            $"{MudAnsi.Green}{FormatMonsterArrivalMessage(move.Name, GetOppositeDirection(move.Direction))}{MudAnsi.Reset}",
             reprompt: true,
             prependLineBreak: true);
     }
