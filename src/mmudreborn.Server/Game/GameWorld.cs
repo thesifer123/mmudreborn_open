@@ -427,6 +427,9 @@ public partial class GameWorld : IBbsDoorContext
     public IBbsUserRepository? BbsUserRepo { get; }
     public IBbsCommandDispatcher BbsCommandDispatcher { get; }
     public bool ArenaCombatMode { get; private set; }
+    // Test seam for the typed-cast success roll: null = roll normally; true/false forces the outcome so a
+    // test about something else is not at the mercy of the 2% minimum failure chance.
+    internal bool? CastSuccessOverrideForTests { get; set; }
     public int PvpLevelRange { get; private set; }
     public int DeathSetting { get; private set; }
     public int MonsterExperienceRate { get; private set; }

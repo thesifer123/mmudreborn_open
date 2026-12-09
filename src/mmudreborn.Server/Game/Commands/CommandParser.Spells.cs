@@ -683,12 +683,12 @@ public partial class CommandParser
 
             if (itemSourced && !await TryPayItemCastCostAsync(spell, ItemCastResolver.PlayerTarget))
                 return false;
-            ChargeOffensiveSpellCost(spell, itemSourced);
+            CastAttempt pvpAttempt = ChargeOffensiveSpellCost(spell, itemSourced);
             // forceAnnounceEngaged: when we just emitted "*Combat Off*", the PvP re-engage must print the
             // balancing "*Combat Engaged*" (the paired toggle). The PvP path otherwise engages silently for
             // damage spells (the hit is the notice), so opening casts are unaffected. The monster path
             // already re-announces because StopCombatLoop cleared InCombat.
-            await ExecuteOffensiveSpellAgainstPlayerAsync(spell, playerTarget, keepAutoCombatSpellSelected, forceAnnounceEngaged: didCombatOffToggle);
+            await ExecuteOffensiveSpellAgainstPlayerAsync(spell, playerTarget, keepAutoCombatSpellSelected, forceAnnounceEngaged: didCombatOffToggle, castAttempt: pvpAttempt);
             return true;
         }
 
@@ -702,22 +702,32 @@ public partial class CommandParser
 
         if (itemSourced && !await TryPayItemCastCostAsync(spell, ItemCastResolver.MonsterTarget))
             return false;
-        ChargeOffensiveSpellCost(spell, itemSourced);
-        await ExecuteOffensiveSpellAgainstMonsterAsync(spell, targetMonster, keepAutoCombatSpellSelected, extraProjectileBudget);
+        CastAttempt monsterAttempt = ChargeOffensiveSpellCost(spell, itemSourced);
+        await ExecuteOffensiveSpellAgainstMonsterAsync(spell, targetMonster, keepAutoCombatSpellSelected, extraProjectileBudget, monsterAttempt);
         return true;
     }
 
     // Charge the caster for an offensive cast. A typed `cast` spends mana + energy and consumes the
     // once-per-round cast token (SpendSpellCast). An item-sourced cast — the `use` command firing an
     // item's ability-43 spell — has already paid its energy and mana in TryPayItemCastCostAsync, and
-    // never touches the cast token.
-    private void ChargeOffensiveSpellCost(GameSpell spell, bool itemSourced)
+    // never touches the cast token — nor the success roll, which only a typed cast makes. A typed cast
+    // that fails its roll pays the failed-cast cost instead (full energy, half mana); the caller hands the
+    // outcome to the resolver, which engages as usual and then reports the failure in place of the effect.
+    private CastAttempt ChargeOffensiveSpellCost(GameSpell spell, bool itemSourced)
     {
         if (itemSourced)
-            return;
+            return CastAttempt.Forced;
+
+        if (!RollTypedCastSucceeds(spell))
+        {
+            _player.CurrentMana -= Math.Max(0, spell.ManaCost / 2);
+            SpendSpellCast(spell);
+            return CastAttempt.Fizzled;
+        }
 
         _player.CurrentMana -= spell.ManaCost;
         SpendSpellCast(spell);
+        return CastAttempt.Succeeded;
     }
 
     // Which cast resolver an item cast goes through — each checks the spell's level at a different point.
@@ -810,8 +820,25 @@ public partial class CommandParser
         return true;
     }
 
-    private async Task ExecuteOffensiveSpellAgainstPlayerAsync(GameSpell spell, Player playerTarget, bool keepAutoCombatSpellSelected, bool forceAnnounceEngaged = false)
+    private async Task ExecuteOffensiveSpellAgainstPlayerAsync(GameSpell spell, Player playerTarget, bool keepAutoCombatSpellSelected, bool forceAnnounceEngaged = false, CastAttempt castAttempt = CastAttempt.Forced)
     {
+        // A typed cast that failed its success roll: the hostile act still counts (evil points, the
+        // engage) but nothing lands. Reported to the caster, the target and the room.
+        if (castAttempt == CastAttempt.Fizzled)
+        {
+            await ApplyPvpAggressionEvilAsync(playerTarget);
+            await SendCastFailedMessagesAsync(spell, playerTarget);
+
+            bool alreadyFizzledPvpCombat = _player.InCombat && _player.PlayerCombatTarget == playerTarget;
+            if (!alreadyFizzledPvpCombat)
+                await EngagePvpCombatAsync(playerTarget, PlayerCombatRoundAction.Attack, announceEngaged: forceAnnounceEngaged);
+
+            if (keepAutoCombatSpellSelected)
+                SetPendingCombatSpellSelection(spell.Number);
+
+            return;
+        }
+
         // "Cast on ending" carrier (ability 151, no harm): cast a rolled pool spell at the target instead of
         // dealing damage — same fix as the vs-monster path so a carrier (#988 "evil random", etc.)
         // procced in PvP doesn't leak its 984-987 id pool as HP damage. The rolled sub-spell handles its
@@ -962,6 +989,7 @@ public partial class CommandParser
 
             playerSpellDamage = ApplyElementalSpellDamage(spell, playerSpellDamage,
                 abil => playerTarget.GetActiveAbilityValue(_world.Database, abil));
+            playerSpellDamage = ApplyCasterSpellDamageBonus(spell, playerSpellDamage);
             playerSpellDamage = ApplyOffensiveMagicResistance(spell, playerSpellDamage, playerTarget.MagicResist, targetHasAntiMagic);
         }
 
@@ -1023,8 +1051,43 @@ public partial class CommandParser
     // fires at most 20 projectiles per round.
     private const int MaxSpellProjectilesPerRound = 20;
 
-    private async Task ExecuteOffensiveSpellAgainstMonsterAsync(GameSpell spell, MonsterInstance targetMonster, bool keepAutoCombatSpellSelected, int extraProjectileBudget = 0)
+    private async Task ExecuteOffensiveSpellAgainstMonsterAsync(GameSpell spell, MonsterInstance targetMonster, bool keepAutoCombatSpellSelected, int extraProjectileBudget = 0, CastAttempt castAttempt = CastAttempt.Forced)
     {
+        // A typed cast that failed its success roll: the caster still engages, but nothing lands. In the
+        // combat round stock keeps casting while the round's energy lasts, rolling each attempt afresh,
+        // so a multi-cast spell (meteor swarm) can fail one and land the next.
+        if (castAttempt == CastAttempt.Fizzled)
+        {
+            await SendCastFailedMessagesAsync(spell, playerTarget: null);
+
+            bool alreadyFizzledMonsterCombat = _player.InCombat && _player.CombatTarget == targetMonster;
+            await EngageCombatAsync(targetMonster, PlayerCombatRoundAction.Attack, announceEngaged: !alreadyFizzledMonsterCombat);
+
+            if (keepAutoCombatSpellSelected)
+                SetPendingCombatSpellSelection(spell.Number);
+
+            while (extraProjectileBudget > 0
+                && spell.EnergyCost > 0
+                && !targetMonster.IsDead
+                && _player.CurrentEnergy >= spell.EnergyCost
+                && _player.CurrentMana >= spell.ManaCost)
+            {
+                extraProjectileBudget--;
+                if (RollTypedCastSucceeds(spell))
+                {
+                    _player.CurrentEnergy -= spell.EnergyCost;
+                    _player.CurrentMana -= spell.ManaCost;
+                    await ExecuteOffensiveSpellAgainstMonsterAsync(spell, targetMonster, keepAutoCombatSpellSelected, extraProjectileBudget, CastAttempt.Succeeded);
+                    return;
+                }
+
+                PayFailedCastCost(spell);
+                await SendCastFailedMessagesAsync(spell, playerTarget: null);
+            }
+
+            return;
+        }
+
         // "Cast on ending" carrier (ability 151, no harm): cast a rolled pool spell at the target instead of
         // dealing damage. Runs FIRST so the carrier's own MinBase..MaxBase id pool never reaches the
         // damage path (see TryResolveCarrierSpell — the "evil random"/Soulwaste bug). Depth-guarded like
@@ -1142,6 +1205,7 @@ public partial class CommandParser
         {
             int hit = RollSpellMagnitude(spell, _player.Level);
             hit = ApplyElementalSpellDamage(spell, hit, abil => targetMonster.GetEffectiveAbility(abil));
+            hit = ApplyCasterSpellDamageBonus(spell, hit);
             hit = ApplyOffensiveMagicResistance(spell, hit, targetMonster.EffectiveMagicResist, targetHasAntiMagic: false);
             targetMonster.CurrentHP -= hit;
             ApplyDrainToCaster(spell, hit);   // ability 8: leech the dealt HP onto the caster
@@ -1169,6 +1233,13 @@ public partial class CommandParser
             {
                 if (_player.CurrentEnergy < spell.EnergyCost || _player.CurrentMana < spell.ManaCost)
                     break;
+                // Each further cast in the round is its own attempt with its own success roll.
+                if (castAttempt != CastAttempt.Forced && !RollTypedCastSucceeds(spell))
+                {
+                    PayFailedCastCost(spell);
+                    await SendCastFailedMessagesAsync(spell, playerTarget: null);
+                    continue;
+                }
                 _player.CurrentEnergy -= spell.EnergyCost;
                 _player.CurrentMana -= spell.ManaCost;
                 await FireOneProjectileAsync();
@@ -1642,6 +1713,21 @@ public partial class CommandParser
 
         bool usesCombatRound = spell.EnergyCost > 0;
 
+        // The area cast rolls for success like any other typed cast. A failed round costs full energy and
+        // half mana, hits nobody, and leaves a combat-round channel queued to try again next round.
+        if (!RollTypedCastSucceeds(spell))
+        {
+            _player.CurrentMana -= Math.Max(0, spell.ManaCost / 2);
+            SpendSpellCast(spell);
+            await SendCastFailedMessagesAsync(spell, playerTarget: null);
+            if (!usesCombatRound)
+                return false;
+
+            _player.InCombat = true;
+            SetPendingCombatSpellSelection(spell.Number);
+            return true;
+        }
+
         _player.CurrentMana -= spell.ManaCost;
         SpendSpellCast(spell);
         if (usesCombatRound)
@@ -1823,6 +1909,11 @@ public partial class CommandParser
         int damage = RollSpellMagnitude(spell, _player.Level);
 
         damage = ApplyElementalSpellDamage(spell, damage, abil => monster.GetEffectiveAbility(abil));
+        // Ability 165 on an AREA cast: stock applies it only to magic-resistance-reduced damage
+        // (ability 17) landing on a monster. Plain area damage (ability 1) and every player caught in the
+        // sweep take the unmodified roll — a stock quirk kept as is.
+        if (spell.Abilities.ContainsKey(DamageReducedByMagicResistanceAbilityId))
+            damage = ApplyCasterSpellDamageBonus(spell, damage);
         damage = ApplyOffensiveMagicResistance(spell, damage, monster.EffectiveMagicResist, targetHasAntiMagic: false);
 
         monster.CurrentHP -= damage;
@@ -3043,8 +3134,8 @@ public partial class CommandParser
     // ordered ability slots (the Abilities dict would collapse the duplicate ability id). Self-cast.
     private async Task HandlePlayerSummonCastAsync(GameSpell spell)
     {
-        _player.CurrentMana -= spell.ManaCost;
-        await ConsumeSpellRoundAsync(spell);
+        if (!await TryPayTypedCastAsync(spell, playerTarget: null))
+            return;
 
         await SendCombatMessagesToCurrentPlayerAsync([GameAnsi.SpellBeneficial($"You cast {spell.Name}.")]);
         BroadcastCombatMessagesToRoom([GameAnsi.SpellBeneficial($"{_player.Name} casts {spell.Name}.")]);
@@ -3082,8 +3173,8 @@ public partial class CommandParser
             return;
         }
 
-        _player.CurrentMana -= spell.ManaCost;
-        await ConsumeSpellRoundAsync(spell);
+        if (!await TryPayTypedCastAsync(spell, playerTarget: null))
+            return;
 
         if (playerTarget != null || monster == null)
         {
@@ -3153,8 +3244,8 @@ public partial class CommandParser
             return;
         }
 
-        _player.CurrentMana -= spell.ManaCost;
-        await ConsumeSpellRoundAsync(spell);
+        if (!await TryPayTypedCastAsync(spell, playerTarget: null))
+            return;
 
         string itemName = match.Item.Name;
         int aura = match.Item.Abilities.GetValueOrDefault(ItemMagicalAbilityId);
@@ -3179,8 +3270,8 @@ public partial class CommandParser
             return;
         }
 
-        _player.CurrentMana -= spell.ManaCost;
-        await ConsumeSpellRoundAsync(spell);
+        if (!await TryPayTypedCastAsync(spell, playerTarget: spellTarget))
+            return;
 
         // Stock: a cast whose remove-spell list strips a spell the target has ENDS at the removal. The
         // normal cast lines still print, then the stripped spell's wear-off, but the cast's own buff and
@@ -3219,8 +3310,8 @@ public partial class CommandParser
     // receives the full rolled magnitude. The HP-cap clamp is per-target (SpellEffects.ApplyHeal).
     private async Task HandleGroupBeneficialSpellCastAsync(GameSpell spell)
     {
-        _player.CurrentMana -= spell.ManaCost;
-        await ConsumeSpellRoundAsync(spell);
+        if (!await TryPayTypedCastAsync(spell, playerTarget: null))
+            return;
 
         // Rolled unconditionally: the scaled band is always valid (ComputeSpellMagnitudeBand clamps
         // min to max), so the raw-column test this used to carry could only fall back to a per-target
@@ -3982,6 +4073,104 @@ public partial class CommandParser
             return amount;
 
         return Math.Max(1, amount - (target.MagicResist / 2));
+    }
+
+    // ===== Cast success roll =====
+    // Stock rolls every typed cast (and every combat-round repeat of one) for success: a roll of 0..99
+    // must come in UNDER Spellcasting + the spell's difficulty, and that chance is capped at 98, so even
+    // a master fails 2 casts in 100. A difficulty of 200 or more skips the roll. Two casters never roll:
+    // a KAI class (its powers always work) and a forced cast (an item's spell, a proc, a chain, a script).
+    internal const int CastAlwaysSucceedsDifficulty = 200;
+    internal const int CastSuccessChanceCap = 98;
+
+    internal static bool CastRollSucceeds(int spellCasting, int difficulty, int roll)
+    {
+        if (difficulty >= CastAlwaysSucceedsDifficulty)
+            return true;
+
+        int chance = spellCasting + difficulty;
+        if (chance > CastSuccessChanceCap)
+            chance = CastSuccessChanceCap;
+        return chance > roll;
+    }
+
+    private enum CastAttempt
+    {
+        Forced,     // no roll: item, proc, chain, carrier, script
+        Succeeded,  // a typed cast that passed its roll
+        Fizzled,    // a typed cast that failed its roll
+    }
+
+    private bool RollTypedCastSucceeds(GameSpell spell)
+    {
+        if (_world.CastSuccessOverrideForTests is bool forced)
+            return forced;
+        if (_world.Database.Classes.TryGetValue(_player.ClassId, out var cls) && Player.UsesKai(cls))
+            return true;
+        return CastRollSucceeds(_player.SpellCasting, spell.Diff, Random.Shared.Next(0, 100));
+    }
+
+    // A failed cast still costs the spell's full energy, but only HALF its mana (rounded down).
+    private void PayFailedCastCost(GameSpell spell)
+    {
+        _player.CurrentEnergy = Math.Max(0, _player.CurrentEnergy - spell.EnergyCost);
+        _player.CurrentMana -= Math.Max(0, spell.ManaCost / 2);
+    }
+
+    // The failure lines. A cast aimed at another player names them and tells them; every other cast
+    // (no target, a monster, an item, yourself) uses the plain pair.
+    private async Task SendCastFailedMessagesAsync(GameSpell spell, Player? playerTarget)
+    {
+        if (playerTarget == null || ReferenceEquals(playerTarget, _player))
+        {
+            await _client.SendLineAsync(GameAnsi.SpellFailure($"You attempt to cast {spell.Name}, but fail.", _player.PaletteId));
+            BroadcastCombatMessagesToRoom([GameAnsi.SpellFailure($"{_player.Name} attempted to cast {spell.Name}, but failed.")]);
+            return;
+        }
+
+        await _client.SendLineAsync(GameAnsi.SpellFailure($"You attempt to cast {spell.Name} at {playerTarget.Name}, but fail.", _player.PaletteId));
+        await SendCombatMessagesToPlayerAsync(playerTarget, [GameAnsi.SpellFailure($"{_player.Name} attempted to cast {spell.Name} on you, but failed.", playerTarget.PaletteId)]);
+        await BroadcastCombatMessagesToObserversAsync([GameAnsi.SpellFailure($"{_player.Name} attempted to cast {spell.Name} at {playerTarget.Name}, but failed.")], playerTarget);
+    }
+
+    // The cost + success step shared by every typed cast that is not an attack (beneficial, party,
+    // summon, charm, identify): roll, then pay. Either way the cast spends the round and ends autocombat,
+    // as casting does before the roll in stock. Returns false when the cast failed — the caller stops.
+    private async Task<bool> TryPayTypedCastAsync(GameSpell spell, Player? playerTarget)
+    {
+        if (RollTypedCastSucceeds(spell))
+        {
+            _player.CurrentMana -= spell.ManaCost;
+            await ConsumeSpellRoundAsync(spell);
+            return true;
+        }
+
+        _player.CurrentMana -= Math.Max(0, spell.ManaCost / 2);
+        await ConsumeSpellRoundAsync(spell);
+        await SendCastFailedMessagesAsync(spell, playerTarget);
+        return false;
+    }
+
+    // Ability 165 (alter spell damage) is a PERCENTAGE on the caster's direct spell damage, rounded
+    // down: +5% turns a 30-point hit into 31 and leaves a 19-point hit at 19. Stock applies it to the
+    // two instant-damage abilities only — 1 (damage) and 17 (damage reduced by magic resistance) — after
+    // the elemental adjustment and before magic resistance. Drains, DoTs and heals never see it.
+    private const int AlterSpellDamageAbilityId = 165;
+    private const int PlainDamageAbilityId = 1;
+
+    internal static int ApplyAlterSpellDamagePercent(int amount, int percent, bool magicResistReducedDamage)
+        => magicResistReducedDamage
+            ? amount + (percent * amount) / 100     // ability 17's form
+            : ((percent + 100) * amount) / 100;     // ability 1's form
+
+    private int ApplyCasterSpellDamageBonus(GameSpell spell, int amount)
+    {
+        bool mrDamage = spell.Abilities.ContainsKey(DamageReducedByMagicResistanceAbilityId);
+        if (!mrDamage && !spell.Abilities.ContainsKey(PlainDamageAbilityId))
+            return amount;
+
+        int percent = _player.GetActiveAbilityValue(_world.Database, AlterSpellDamageAbilityId);
+        return percent == 0 ? amount : ApplyAlterSpellDamagePercent(amount, percent, mrDamage);
     }
 
     // enforceRoundToken: when true, also apply the "one cast per round" gate. The afraid and

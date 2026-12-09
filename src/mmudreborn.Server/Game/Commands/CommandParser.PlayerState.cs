@@ -1740,7 +1740,6 @@ public partial class CommandParser
     private List<(string ShortName, int Casts, int Diff, int? MinDamage, int? MaxDamage, int? AverageDamage, GameSpell Spell)> BuildAllStatsSpellRows()
     {
         var rows = new List<(string ShortName, int Casts, int Diff, int? MinDamage, int? MaxDamage, int? AverageDamage, GameSpell Spell)>();
-        int spellDamageBonus = _player.GetActiveAbilityValue(_world.Database, 165);
         int currentResource = Math.Max(0, _player.CurrentMana);
 
         foreach (var spell in GetKnownSpells())
@@ -1769,8 +1768,10 @@ public partial class CommandParser
             // (level-ReqLevel)*MaxInc bonus added to both MinBase/MaxBase, so it over-stated the range
             // for level-capped spells and mis-scaled the min side.
             var (bandMin, bandMax) = ComputeSpellMagnitudeBand(spell, _player.Level);
-            int minDamage = bandMin + spellDamageBonus;
-            int maxDamage = bandMax + spellDamageBonus;
+            // Ability 165 is a percentage on direct spell damage (abilities 1/17), rounded down — the
+            // same helper the cast itself applies, so the preview and the hit agree.
+            int minDamage = ApplyCasterSpellDamageBonus(spell, bandMin);
+            int maxDamage = ApplyCasterSpellDamageBonus(spell, bandMax);
             int averageDamage = (int)Math.Floor((minDamage + maxDamage) / 2.0);
 
             rows.Add((spell.Short, casts, spell.Diff, minDamage, maxDamage, averageDamage, spell));
