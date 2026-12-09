@@ -960,6 +960,15 @@ public partial class CommandParser
             || token.Equals("all", StringComparison.OrdinalIgnoreCase);
     }
 
+    // First + last name as the stat header shows it, cut to the stock field width.
+    private string StatFullName(int maxWidth)
+    {
+        string full = string.IsNullOrWhiteSpace(_player.LastName)
+            ? _player.Name
+            : $"{_player.Name} {_player.LastName}";
+        return full.Length > maxWidth ? full[..maxWidth] : full;
+    }
+
     private async Task HandleStatsCompact()
     {
         var race = _world.Database.Races[_player.RaceId];
@@ -1061,9 +1070,12 @@ public partial class CommandParser
         string livesCP = $"{_player.Lives}/{remainingCP}";
 
         // Line 1: Name (spans 38 cols) + Lives/CP
-        string namePlain = $"Name: {_player.Name}";
+        // Stock builds the name as "%s %s" (first + last) and prints it "%-29.29s": the surname shows
+        // on the Name line and the pair is cut at 29 columns.
+        string statName = StatFullName(29);
+        string namePlain = $"Name: {statName}";
         await _client.SendLineAsync(
-            $"{g}Name:{reset} {c}{_player.Name}{reset}" +
+            $"{g}Name:{reset} {c}{statName}{reset}" +
             new string(' ', Math.Max(1, rightColumnOffset - namePlain.Length)) +
             RCol("Lives/CP:", livesCP, 18));
 
@@ -1245,7 +1257,7 @@ public partial class CommandParser
 
         await _client.SendLineAsync(BuildLine(
             GreenAt(0, "Name:"),
-            CyanAt(6, _player.Name),
+            CyanAt(6, StatFullName(29)),
             GreenAt(rightLabelStart, "Illu:"),
             CyanRight(rightValueEnd, _player.Illumination.ToString())));
 
