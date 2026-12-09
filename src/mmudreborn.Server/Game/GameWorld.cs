@@ -728,11 +728,22 @@ public partial class GameWorld : IBbsDoorContext
         LoadPersistedShopStock();
     }
 
+    // CleanupTime is the server's LOCAL clock time, as on a stock MajorMUD board and as CLEANUP TIME shows it (no zone).
+    // It used to be read as UTC, so the default 04:00 ran at 22:00 or 23:00 the evening before on a US Central host, and
+    // moved by an hour at each daylight-saving change. The (now, zone) overload lets a test pin both.
     private static DateTime CalculateNextCleanupUtc(TimeOnly cleanupTime)
+        => CalculateNextCleanupUtc(cleanupTime, DateTime.UtcNow, TimeZoneInfo.Local);
+
+    internal static DateTime CalculateNextCleanupUtc(TimeOnly cleanupTime, DateTime utcNow, TimeZoneInfo zone)
     {
-        var now = DateTime.UtcNow;
-        var todayCleanup = now.Date.Add(cleanupTime.ToTimeSpan());
-        return todayCleanup > now ? todayCleanup : todayCleanup.AddDays(1);
+        var localNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), zone);
+        var next = localNow.Date.Add(cleanupTime.ToTimeSpan());
+        if (next <= localNow)
+            next = next.AddDays(1);
+        // A time skipped by the spring-forward hour runs at the first valid minute after it.
+        while (zone.IsInvalidTime(next))
+            next = next.AddMinutes(1);
+        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(next, DateTimeKind.Unspecified), zone);
     }
 
     public void SetDailyCleanupTime(TimeOnly time)

@@ -2542,7 +2542,8 @@ public partial class GameWorld
         _lastCleanupAtUtc = now;
         PlayerRepo.SetServerSettingText("LastCleanupUtc", now.ToString("o"));
 
-        Console.WriteLine($"Starting daily cleanup at {now:yyyy-MM-dd HH:mm:ss} UTC");
+        // Logged in the server's local time, the clock CleanupTime is set in, with the UTC beside it.
+        Console.WriteLine($"Starting daily cleanup at {now.ToLocalTime():yyyy-MM-dd HH:mm:ss} local ({now:HH:mm} UTC)");
         foreach (var player in GetAllOnlinePlayers())
             SendToPlayer(player.Name, $"{MudAnsi.BrightYellow}Daily maintenance is starting...{MudAnsi.Reset}");
 
