@@ -1259,9 +1259,12 @@ public partial class CommandParser
         if (TryParseCurrency(target, out int currAmount, out string currName, out long copperValue, out long denominationMultiplier))
         {
             long exactCount = currAmount == -1 ? GetPlayerCurrencyDenominationCount(denominationMultiplier) : currAmount;
-            long exactCopperValue = exactCount * denominationMultiplier;
 
-            if (exactCount <= 0 || !PlayerHasCurrency(exactCopperValue))
+            // Stock tests and debits the NAMED denomination's own counter (drop/hide currency switch:
+            // `if (amount <= player.<denom>) player.<denom> -= amount`) and never normalizes the purse
+            // here, so the rest of the purse is untouched: no making change from a larger coin, and no
+            // exchanging what is left upward.
+            if (exactCount <= 0 || GetPlayerCurrencyDenominationCount(denominationMultiplier) < exactCount)
             {
                 // The currency branch is only reached with THREE args ("drop 5 gold").
                 // A lone "drop gold" is margc == 2, which stock resolves as an ITEM name and answers
@@ -1275,7 +1278,7 @@ public partial class CommandParser
                     await _client.SendLineAsync($"You don't have {currAmount} {currName} to drop!");
                 return;
             }
-            DeductPlayerCurrency(exactCopperValue);
+            TryDeductPlayerCurrencyDenomination(_player, denominationMultiplier, exactCount);
             DropExactGroundCurrency(denominationMultiplier, exactCount);
             // "You dropped %s." — the canonical denomination name (count + correctly pluralised
             // "gold crowns" / "copper farthings"), NOT the abbreviation the player typed, and ending with
@@ -2026,9 +2029,12 @@ public partial class CommandParser
         if (TryParseCurrency(target, out int currAmount, out string currName, out long copperValue, out long denominationMultiplier))
         {
             long exactCount = currAmount == -1 ? GetPlayerCurrencyDenominationCount(denominationMultiplier) : currAmount;
-            long exactCopperValue = exactCount * denominationMultiplier;
 
-            if (exactCount <= 0 || !PlayerHasCurrency(exactCopperValue))
+            // Stock tests and debits the NAMED denomination's own counter (drop/hide currency switch:
+            // `if (amount <= player.<denom>) player.<denom> -= amount`) and never normalizes the purse
+            // here, so the rest of the purse is untouched: no making change from a larger coin, and no
+            // exchanging what is left upward.
+            if (exactCount <= 0 || GetPlayerCurrencyDenominationCount(denominationMultiplier) < exactCount)
             {
                 // The currency branch needs THREE args ("hide 5 gold"), and its
                 // shortfall line is "You don't have %s %s to hide!". A lone "hide gold" is
@@ -2046,7 +2052,7 @@ public partial class CommandParser
                 await _client.SendLineAsync($"You don't have {currAmount} {currName} to hide!");
                 return;
             }
-            DeductPlayerCurrency(exactCopperValue);
+            TryDeductPlayerCurrencyDenomination(_player, denominationMultiplier, exactCount);
             HideExactGroundCurrency(denominationMultiplier, exactCount);
             // "You hid %s %s." (count + denomination), with a trailing period.
             await _client.SendLineAsync($"You hid {exactCount} {currName}.");
