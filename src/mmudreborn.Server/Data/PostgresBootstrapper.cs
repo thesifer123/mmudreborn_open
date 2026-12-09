@@ -357,6 +357,9 @@ public sealed partial class PostgresBootstrapper
             // Lifetime play time in 30s slow ticks (Player.PlayedHalfMinutes) for PROFILE's
             // "Life for this CHAR".
             ("PlayedHalfMinutes", "INTEGER NOT NULL DEFAULT 0"),
+            // Item charges / light time per pack position and equipment slot (PlayerItemStatePersistence), so a
+            // restart does not refill limited-use items.
+            ("ItemState", "TEXT NOT NULL DEFAULT ''"),
         };
 
         foreach (var (name, definition) in playerColumns)

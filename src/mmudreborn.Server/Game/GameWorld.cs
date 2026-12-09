@@ -671,6 +671,8 @@ public partial class GameWorld : IBbsDoorContext
     public GameWorld(IGameDatabase database, IPlayerRepository playerRepo, IBbsUserRepository? bbsUserRepo = null, IBbsCommandDispatcher? bbsCommandDispatcher = null)
     {
         _combatPulseEpochUtc = DateTime.UtcNow;
+        // Let player saves capture live item charges / light time (PlayerItemStatePersistence).
+        PlayerItemStatePersistence.RuntimeLookup = id => TryGetItemRuntimeState(id, out var rs) ? rs : null;
         _database = database;
         PlayerRepo = playerRepo;
         BbsUserRepo = bbsUserRepo;
@@ -986,6 +988,11 @@ public partial class GameWorld : IBbsDoorContext
         // re-rolled here (RecalculatePlayerStats only clamps current values to the stored max).
         RecalculatePlayerStats(player);
         RestorePlayerItemRuntimeState(player);
+        // Put saved charges / light time back on this login's fresh item instances (before the cleanup catch-up
+        // recharge, so a missed cleanup still refills ability-121 items).
+        EnsurePlayerItemInstanceAlignment(player);
+        PlayerItemStatePersistence.Apply(player.ItemState, player.Inventory, player.InventoryInstanceIds,
+            player.Equipment, player.EquipmentInstanceIds, GetOrCreateItemRuntimeState);
         RechargePlayerItemsIfNeeded(player);
         _onlinePlayers[player.Name] = player;
         // Seed the movement trail with the spawn room (stock records it as the newest slot on placement)
