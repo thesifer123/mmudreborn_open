@@ -270,6 +270,17 @@ public sealed partial class PostgresBootstrapper
         using (var cmd = new NpgsqlCommand("ALTER TABLE PendingRerolls ADD COLUMN IF NOT EXISTS PreservedName CITEXT NOT NULL DEFAULT ''", conn))
             cmd.ExecuteNonQuery();
 
+        // Staff GOD notices, gossiped at the daily cleanup (Game/StaffAudit.cs).
+        using (var cmd = new NpgsqlCommand(@"
+            CREATE TABLE IF NOT EXISTS StaffAudit (
+                Id BIGSERIAL PRIMARY KEY,
+                Ts TIMESTAMPTZ NOT NULL DEFAULT now(),
+                Source TEXT NOT NULL,
+                Text TEXT NOT NULL,
+                Announced INTEGER NOT NULL DEFAULT 0
+            )", conn))
+            cmd.ExecuteNonQuery();
+
         // Realm broadcast log (gossip/auction) — an append-only, size-capped scroll persisted for
         // the web explorer. Broadcast delivery is unchanged/in-memory; this is a best-effort record.
         const string gossipLogSql = @"
@@ -357,6 +368,9 @@ public sealed partial class PostgresBootstrapper
             // Lifetime play time in 30s slow ticks (Player.PlayedHalfMinutes) for PROFILE's
             // "Life for this CHAR".
             ("PlayedHalfMinutes", "INTEGER NOT NULL DEFAULT 0"),
+            // Item charges / light time per pack position and equipment slot (PlayerItemStatePersistence), so a
+            // restart does not refill limited-use items.
+            ("ItemState", "TEXT NOT NULL DEFAULT ''"),
         };
 
         foreach (var (name, definition) in playerColumns)

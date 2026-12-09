@@ -671,6 +671,8 @@ public partial class GameWorld : IBbsDoorContext
     public GameWorld(IGameDatabase database, IPlayerRepository playerRepo, IBbsUserRepository? bbsUserRepo = null, IBbsCommandDispatcher? bbsCommandDispatcher = null)
     {
         _combatPulseEpochUtc = DateTime.UtcNow;
+        // Let player saves capture live item charges / light time (PlayerItemStatePersistence).
+        PlayerItemStatePersistence.RuntimeLookup = id => TryGetItemRuntimeState(id, out var rs) ? rs : null;
         _database = database;
         PlayerRepo = playerRepo;
         BbsUserRepo = bbsUserRepo;
@@ -712,6 +714,7 @@ public partial class GameWorld : IBbsDoorContext
         EvilPointForgivenessAmount = Math.Max(0, PlayerRepo.GetServerSettingInt("EPAMOUNT", 0));
         LoadDisconnectPenaltySettings();
         LoadDeathLogSetting();
+        LoadStaffGodGossipSetting();
         string cleanupTimeSetting = PlayerRepo.GetServerSettingText("CleanupTime", "04:00");
         if (TimeOnly.TryParse(cleanupTimeSetting, out var parsedCleanupTime))
             DailyCleanupTime = parsedCleanupTime;
@@ -728,11 +731,22 @@ public partial class GameWorld : IBbsDoorContext
         LoadPersistedShopStock();
     }
 
+    // CleanupTime is the server's LOCAL clock time, as on a stock MajorMUD board and as CLEANUP TIME shows it (no zone).
+    // It used to be read as UTC, so the default 04:00 ran at 22:00 or 23:00 the evening before on a US Central host, and
+    // moved by an hour at each daylight-saving change. The (now, zone) overload lets a test pin both.
     private static DateTime CalculateNextCleanupUtc(TimeOnly cleanupTime)
+        => CalculateNextCleanupUtc(cleanupTime, DateTime.UtcNow, TimeZoneInfo.Local);
+
+    internal static DateTime CalculateNextCleanupUtc(TimeOnly cleanupTime, DateTime utcNow, TimeZoneInfo zone)
     {
-        var now = DateTime.UtcNow;
-        var todayCleanup = now.Date.Add(cleanupTime.ToTimeSpan());
-        return todayCleanup > now ? todayCleanup : todayCleanup.AddDays(1);
+        var localNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), zone);
+        var next = localNow.Date.Add(cleanupTime.ToTimeSpan());
+        if (next <= localNow)
+            next = next.AddDays(1);
+        // A time skipped by the spring-forward hour runs at the first valid minute after it.
+        while (zone.IsInvalidTime(next))
+            next = next.AddMinutes(1);
+        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(next, DateTimeKind.Unspecified), zone);
     }
 
     public void SetDailyCleanupTime(TimeOnly time)
@@ -975,6 +989,11 @@ public partial class GameWorld : IBbsDoorContext
         // re-rolled here (RecalculatePlayerStats only clamps current values to the stored max).
         RecalculatePlayerStats(player);
         RestorePlayerItemRuntimeState(player);
+        // Put saved charges / light time back on this login's fresh item instances (before the cleanup catch-up
+        // recharge, so a missed cleanup still refills ability-121 items).
+        EnsurePlayerItemInstanceAlignment(player);
+        PlayerItemStatePersistence.Apply(player.ItemState, player.Inventory, player.InventoryInstanceIds,
+            player.Equipment, player.EquipmentInstanceIds, GetOrCreateItemRuntimeState);
         RechargePlayerItemsIfNeeded(player);
         _onlinePlayers[player.Name] = player;
         // Seed the movement trail with the spawn room (stock records it as the newest slot on placement)
