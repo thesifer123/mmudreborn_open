@@ -714,6 +714,7 @@ public partial class GameWorld : IBbsDoorContext
         EvilPointForgivenessAmount = Math.Max(0, PlayerRepo.GetServerSettingInt("EPAMOUNT", 0));
         LoadDisconnectPenaltySettings();
         LoadDeathLogSetting();
+        LoadStaffGodGossipSetting();
         string cleanupTimeSetting = PlayerRepo.GetServerSettingText("CleanupTime", "04:00");
         if (TimeOnly.TryParse(cleanupTimeSetting, out var parsedCleanupTime))
             DailyCleanupTime = parsedCleanupTime;

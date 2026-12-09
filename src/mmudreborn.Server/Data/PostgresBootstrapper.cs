@@ -270,6 +270,17 @@ public sealed partial class PostgresBootstrapper
         using (var cmd = new NpgsqlCommand("ALTER TABLE PendingRerolls ADD COLUMN IF NOT EXISTS PreservedName CITEXT NOT NULL DEFAULT ''", conn))
             cmd.ExecuteNonQuery();
 
+        // Staff GOD notices, gossiped at the daily cleanup (Game/StaffAudit.cs).
+        using (var cmd = new NpgsqlCommand(@"
+            CREATE TABLE IF NOT EXISTS StaffAudit (
+                Id BIGSERIAL PRIMARY KEY,
+                Ts TIMESTAMPTZ NOT NULL DEFAULT now(),
+                Source TEXT NOT NULL,
+                Text TEXT NOT NULL,
+                Announced INTEGER NOT NULL DEFAULT 0
+            )", conn))
+            cmd.ExecuteNonQuery();
+
         // Realm broadcast log (gossip/auction) — an append-only, size-capped scroll persisted for
         // the web explorer. Broadcast delivery is unchanged/in-memory; this is a best-effort record.
         const string gossipLogSql = @"

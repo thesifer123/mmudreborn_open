@@ -2560,6 +2560,7 @@ public partial class GameWorld
         Console.WriteLine($"Cleanup complete: {recharged} items recharged, {deletedGround} ground items deleted, {hiddenGround} hidden, {restoredPlaced} placed items restored.");
         foreach (var player in GetAllOnlinePlayers())
             SendToPlayer(player.Name, $"{MudAnsi.BrightYellow}Daily maintenance complete.{MudAnsi.Reset}");
+        AnnounceStaffAudit();   // staff GOD notices since the last cleanup, gossiped as the Sysop
     }
 
     // Called at login: catch a character up on a cleanup that fired while they were offline. The stamp

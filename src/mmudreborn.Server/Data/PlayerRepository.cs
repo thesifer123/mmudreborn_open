@@ -505,6 +505,48 @@ public class PlayerRepository : IPlayerRepository
         return cmd.ExecuteNonQuery() > 0;
     }
 
+    // Staff GOD notices (Game/StaffAudit.cs).
+    public void AddStaffAudit(string source, string text)
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "INSERT INTO StaffAudit (Source, Text) VALUES (@source, @text)";
+        cmd.Parameters.AddWithValue("@source", source);
+        cmd.Parameters.AddWithValue("@text", text);
+        cmd.ExecuteNonQuery();
+    }
+
+    public (List<string> Notices, int More) TakeStaffAudit(int max)
+    {
+        using var conn = OpenConnection();
+        using var tx = conn.BeginTransaction();
+        var notices = new List<string>();
+        int more = 0;
+        long last = 0;
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "SELECT Id, Text FROM StaffAudit WHERE Announced = 0 ORDER BY Id FOR UPDATE";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                last = reader.GetInt64(0);
+                if (notices.Count < max) notices.Add(reader.GetString(1));
+                else more++;
+            }
+        }
+        if (last > 0)
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "UPDATE StaffAudit SET Announced = 1 WHERE Announced = 0 AND Id <= @last";
+            cmd.Parameters.AddWithValue("@last", last);
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
+        return (notices, more);
+    }
+
     public void AppendChannelMessage(string sender, string channel, string message)
     {
         using var conn = OpenConnection();

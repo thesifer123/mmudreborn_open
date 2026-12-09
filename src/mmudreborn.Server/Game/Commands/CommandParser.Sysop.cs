@@ -96,6 +96,9 @@ public partial class CommandParser
             return;
         }
 
+        if (sub == "god")
+            RecordStaffGod(args);   // staff GOD notice, gossiped at the daily cleanup (Game/StaffAudit.cs)
+
         // Read-only phase 1 hooks.
         switch (sub)
         {
