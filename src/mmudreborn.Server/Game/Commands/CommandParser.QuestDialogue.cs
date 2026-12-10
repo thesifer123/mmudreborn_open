@@ -635,10 +635,16 @@ public partial class CommandParser
     // (a skill name then numbers). A few verbs are argless.
     private static bool ScriptOperationArgsAreValid(string operation, string segment)
     {
-        if (ArglessScriptOperations.Contains(operation))
-            return true;
-
         var tokens = segment.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        // An argless verb is a command alone or with numbers after it ("monsters 289"). Prose that merely
+        // starts with one stays prose: the Newport newbie manual's "Monsters sometimes drop money. It is
+        // yours if you can pick it up without" was filed as a `monsters` command and never printed.
+        if (ArglessScriptOperations.Contains(operation))
+        {
+            int verbWords = operation.Split(' ').Length;
+            return tokens.Length <= verbWords || AllNumericTokens(tokens, verbWords);
+        }
 
         // testskill/checkskill: "<verb> <skillName> <int> [<int>…]".
         if (operation is "testskill" or "checkskill")
@@ -1560,9 +1566,18 @@ public partial class CommandParser
                         return await GateFailedAsync(args, 2, hasAlternativeMatch, clueKeywords, depth, useRoomCommandMessageSemantics);
                     break;
 
-                case "nomonsters":
                 case "monsters":
-                    // The `nomonsters` test (and its `monsters` alias): the room must be
+                    // `monsters` is the opposite of `nomonsters`, not an alias: a living monster must be in the room.
+                    // Temple healers' lines carry it ("buy minor healing:monsters:price 50 318:cast 219") and the
+                    // healer stands in that room, so read as an alias the healer itself refused every cure. Read
+                    // this way the cures work while the healer lives and stop if it is killed.
+                    applicable = true;
+                    if (!RoomHasLivingMonster(includePermanentNpc: true))
+                        return await GateFailedAsync(args, 1, hasAlternativeMatch, clueKeywords, depth, useRoomCommandMessageSemantics);
+                    break;
+
+                case "nomonsters":
+                    // The `nomonsters` test: the room must be
                     // clear of monsters. The BARE form (`nomonsters`) means "empty of EVERY monster"
                     // and so must also see the room's permanent NPC boss — otherwise a boss room whose
                     // teleport is gated on the boss dying (Majestic Dragon 17/2881) ejects the party on
@@ -2170,9 +2185,12 @@ public partial class CommandParser
         return renderPlans;
     }
 
+    // Spaces are not control: a row of spaces under a background colour (a sign's blank rows, e.g. the healer
+    // sign " ESC[0;33;43m ESC[0;33;43m ... ESC[40m") paints cells. Trimming them sent the row with no line break, so
+    // it ran into the next row and the sign drew as two boxes side by side. Only a line of escapes alone goes inline.
     internal static bool IsAnsiControlOnlyLine(string line)
     {
-        return DialogueAnsiSequenceRegex.Replace(line, string.Empty).Trim().Length == 0;
+        return DialogueAnsiSequenceRegex.Replace(line, string.Empty).Length == 0;
     }
 
     private static string NormalizeDialoguePhrase(string phrase)

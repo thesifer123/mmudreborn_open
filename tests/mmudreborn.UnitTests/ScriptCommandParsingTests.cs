@@ -41,6 +41,8 @@ public sealed class ScriptCommandParsingTests
     [InlineData("Random monsters roam these halls.", false)]
     [InlineData("testskill is hard work", false)]
     [InlineData("givecoins to the beggar", false)]
+    [InlineData("Monsters sometimes drop money. It is yours if you can pick it up without", false)]   // newbie manual
+    [InlineData("levelcheck is not a sentence", false)]
     // ── Not verbs at all ──
     [InlineData("The dragon sleeps soundly.", false)]
     [InlineData("", false)]

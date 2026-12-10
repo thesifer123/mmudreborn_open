@@ -901,6 +901,13 @@ public partial class CommandParser
                 break;
 
             case "buy":
+                // The room's CMD textblock gets the whole line first, as `say` does. Temple healers sell their cures
+                // that way ("buy minor healing:monsters:price 50 318:cast 219"), often in a room with no shop, so
+                // going straight to the shop check answered "You cannot BUY if you are not in a shop!". Only a line
+                // whose keyword matches takes it; anything else falls through to the shop as before. The CMD
+                // textblock alone, not TryHandleRoomAction, whose unconscious check would eat the line.
+                if (await TryHandleRoomCommandTextBlockAsync(trimmed))
+                    break;
                 await HandleBuy(args);
                 break;
 
