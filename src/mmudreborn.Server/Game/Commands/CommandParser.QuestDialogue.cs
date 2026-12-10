@@ -1560,9 +1560,18 @@ public partial class CommandParser
                         return await GateFailedAsync(args, 2, hasAlternativeMatch, clueKeywords, depth, useRoomCommandMessageSemantics);
                     break;
 
-                case "nomonsters":
                 case "monsters":
-                    // The `nomonsters` test (and its `monsters` alias): the room must be
+                    // `monsters` is the opposite of `nomonsters`, not an alias: a living monster must be in the room.
+                    // Temple healers' lines carry it ("buy minor healing:monsters:price 50 318:cast 219") and the
+                    // healer stands in that room, so read as an alias the healer itself refused every cure. Read
+                    // this way the cures work while the healer lives and stop if it is killed.
+                    applicable = true;
+                    if (!RoomHasLivingMonster(includePermanentNpc: true))
+                        return await GateFailedAsync(args, 1, hasAlternativeMatch, clueKeywords, depth, useRoomCommandMessageSemantics);
+                    break;
+
+                case "nomonsters":
+                    // The `nomonsters` test: the room must be
                     // clear of monsters. The BARE form (`nomonsters`) means "empty of EVERY monster"
                     // and so must also see the room's permanent NPC boss — otherwise a boss room whose
                     // teleport is gated on the boss dying (Majestic Dragon 17/2881) ejects the party on
