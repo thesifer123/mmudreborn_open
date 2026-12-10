@@ -635,10 +635,16 @@ public partial class CommandParser
     // (a skill name then numbers). A few verbs are argless.
     private static bool ScriptOperationArgsAreValid(string operation, string segment)
     {
-        if (ArglessScriptOperations.Contains(operation))
-            return true;
-
         var tokens = segment.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        // An argless verb is a command alone or with numbers after it ("monsters 289"). Prose that merely
+        // starts with one stays prose: the Newport newbie manual's "Monsters sometimes drop money. It is
+        // yours if you can pick it up without" was filed as a `monsters` command and never printed.
+        if (ArglessScriptOperations.Contains(operation))
+        {
+            int verbWords = operation.Split(' ').Length;
+            return tokens.Length <= verbWords || AllNumericTokens(tokens, verbWords);
+        }
 
         // testskill/checkskill: "<verb> <skillName> <int> [<int>…]".
         if (operation is "testskill" or "checkskill")
