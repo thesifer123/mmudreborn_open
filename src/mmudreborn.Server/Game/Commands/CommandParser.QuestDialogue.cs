@@ -2179,9 +2179,12 @@ public partial class CommandParser
         return renderPlans;
     }
 
+    // Spaces are not control: a row of spaces under a background colour (a sign's blank rows, e.g. the healer
+    // sign " ESC[0;33;43m ESC[0;33;43m ... ESC[40m") paints cells. Trimming them sent the row with no line break, so
+    // it ran into the next row and the sign drew as two boxes side by side. Only a line of escapes alone goes inline.
     internal static bool IsAnsiControlOnlyLine(string line)
     {
-        return DialogueAnsiSequenceRegex.Replace(line, string.Empty).Trim().Length == 0;
+        return DialogueAnsiSequenceRegex.Replace(line, string.Empty).Length == 0;
     }
 
     private static string NormalizeDialoguePhrase(string phrase)
