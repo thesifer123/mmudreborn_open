@@ -226,7 +226,11 @@ public partial class CommandParser
 
     private async Task HandleGiveToPlayerAsync(string givePhrase, Player targetPlayer)
     {
-        if (TryParseCurrency(givePhrase, out int amount, out _, out _, out long denominationMultiplier))
+        // A lone coin word with no amount is an item name when you carry one by that name (stock's GIVE reads a coin
+        // only with an amount): "give plat to bob" hands over the platinum greatsword. It always answered with the coin
+        // syntax line. With no such item, the syntax line stays.
+        if (TryParseCurrency(givePhrase, out int amount, out _, out _, out long denominationMultiplier)
+            && !(amount == -1 && TryResolveUniqueCarriedItem(givePhrase, includeEquipped: true, out _, out _)))
         {
             await GiveCurrencyToPlayerAsync(amount, denominationMultiplier, targetPlayer);
             return;

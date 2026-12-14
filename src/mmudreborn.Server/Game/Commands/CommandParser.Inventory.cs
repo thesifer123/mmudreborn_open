@@ -1256,7 +1256,11 @@ public partial class CommandParser
         }
 
         // "drop {amount} {currency}" or "drop {currency}"
-        if (TryParseCurrency(target, out int currAmount, out string currName, out long copperValue, out long denominationMultiplier))
+        // A lone coin word with none of those coins is an item name, as stock reads every two-word DROP: "drop plat"
+        // with no platinum drops the platinum greatsword (it said "You don't have plat to drop!"). With the coins, the
+        // lone word still drops them all, as before.
+        if (TryParseCurrency(target, out int currAmount, out string currName, out long copperValue, out long denominationMultiplier)
+            && !(currAmount == -1 && GetPlayerCurrencyDenominationCount(denominationMultiplier) <= 0))
         {
             long exactCount = currAmount == -1 ? GetPlayerCurrencyDenominationCount(denominationMultiplier) : currAmount;
 
@@ -2026,7 +2030,10 @@ public partial class CommandParser
     private async Task HandleHideItem(string target)
     {
         // "hide {amount} {currency}" — hide currency
-        if (TryParseCurrency(target, out int currAmount, out string currName, out long copperValue, out long denominationMultiplier))
+        // A lone coin word with none of those coins is an item name (stock's two-word HIDE is always an item lookup):
+        // "hide plat" after the platinum is hidden hides the platinum greatsword. It said "Your command had no effect."
+        if (TryParseCurrency(target, out int currAmount, out string currName, out long copperValue, out long denominationMultiplier)
+            && !(currAmount == -1 && GetPlayerCurrencyDenominationCount(denominationMultiplier) <= 0))
         {
             long exactCount = currAmount == -1 ? GetPlayerCurrencyDenominationCount(denominationMultiplier) : currAmount;
 
