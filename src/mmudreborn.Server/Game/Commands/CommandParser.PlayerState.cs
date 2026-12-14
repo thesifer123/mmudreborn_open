@@ -307,7 +307,7 @@ public partial class CommandParser
         }
 
         if (searchableGroundCurrencyParts.Count > 0)
-            foundItems.AddRange(searchableGroundCurrencyParts);
+            foundItems.InsertRange(0, searchableGroundCurrencyParts);   // coins first, as the room list
 
         // The room-items tail: list found items ("... here.") and THEN reveal any
         // hidden players; when nothing was found, reveal hidden players and print "Your search revealed

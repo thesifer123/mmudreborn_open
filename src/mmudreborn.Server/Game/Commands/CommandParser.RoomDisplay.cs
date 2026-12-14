@@ -521,7 +521,7 @@ public partial class CommandParser
                 groundItemNames.Add(item.Name);
         }
 
-        groundItemNames.AddRange(GetVisibleRoomCurrencyParts(room));
+        groundItemNames.InsertRange(0, GetVisibleRoomCurrencyParts(room));   // coins lead the list, as stock
         if (groundItemNames.Count == 0)
             return;
 
