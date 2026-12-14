@@ -44,6 +44,7 @@ public sealed partial class PostgresBootstrapper
         EnsureShopsItemNowImported(conn);
         EnsureRoomMaxAreaImported(conn);
         EnsureRoomByNumberImported(conn);
+        MoveGettableHiddenItemsToGround(conn);
     }
 
     private void EnsureDatabaseExists()
