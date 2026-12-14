@@ -1173,7 +1173,14 @@ public partial class CommandParser
                     applicable = true;
                     if (args.Length < 3 || !int.TryParse(args[1], out var requiredAbilityId) || !int.TryParse(args[2], out var requiredAbilityValue))
                         return ScriptLineOutcome.Handled;
-                    if (GetCurrentAbilityValue(requiredAbilityId) < requiredAbilityValue)
+                    // `checkability <id> 0` is a presence test, as stock: the player must hold the ability at all. A
+                    // missing ability reads as 0 here, so `0 < 0` let everyone through, and a script that opens with
+                    // `checkability 186 0:text <already have it>` (the assassin's Perfect Stealth) told every player
+                    // they already had it. `giveability 186 0` stores the key at 0, so presence is the key itself.
+                    bool abilityFails = requiredAbilityValue <= 0
+                        ? !PlayerHoldsAbility(requiredAbilityId)
+                        : GetCurrentAbilityValue(requiredAbilityId) < requiredAbilityValue;
+                    if (abilityFails)
                         return await GateFailedAsync(args, 3, hasAlternativeMatch, clueKeywords, depth, useRoomCommandMessageSemantics);
                     break;
 
@@ -2478,6 +2485,13 @@ public partial class CommandParser
             _ => _player.GetQuestAbilityValue(abilityId),
         };
     }
+
+    // Whether the player holds an ability at all, at any value (0 included): a stored quest ability, a nonzero
+    // intrinsic/derived value, or an active spell that grants it.
+    private bool PlayerHoldsAbility(int abilityId)
+        => _player.QuestAbilities.ContainsKey(abilityId)
+           || GetCurrentAbilityValue(abilityId) != 0
+           || PlayerHasActiveSpellAbility(abilityId);
 
     // True if any of the player's currently-active spells grants this ability, regardless of its
     // value. Quest ability aggregation (GetCurrentAbilityValue) sums stored magnitudes, so a rune
