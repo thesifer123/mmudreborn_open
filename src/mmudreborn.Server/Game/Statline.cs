@@ -70,7 +70,12 @@ public static class Statline
                 case 'c': sb.Append(CurrencyHelper.ToCopper(player)); break;
                 case 'x': sb.Append(player.Experience); break;
                 case 'X': sb.Append(System.Math.Max(0, player.ExpForNextLevelCached - player.Experience)); break;
-                case 'r': if (player.IsResting) sb.Append(" (Resting) "); break;
+                // %r is the rest-state tag, so it shows meditating too, as the standard prompt does. Without it
+                // MegaMud never saw "(Meditating)" on a custom statline and kept re-sending MEDITATE.
+                case 'r':
+                    if (player.IsResting) sb.Append(" (Resting) ");
+                    else if (player.IsMeditating) sb.Append(" (Meditating) ");
+                    break;
                 case 'w': /* message-waiting/warning flag — not tracked in this model */ break;
                 case 'B': sb.Append("\x1b[1m"); break;  // bold
                 case 'N': sb.Append("\x1b[0m"); break;  // normal
