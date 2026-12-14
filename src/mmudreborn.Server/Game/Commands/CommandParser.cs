@@ -487,6 +487,12 @@ public partial class CommandParser
         string typedVerb = cmd;
         cmd = CommandRegistry.Resolve(cmd);
 
+        // A known spell's exact short name beats a command ABBREVIATION: `purg jau` casts song of purging rather
+        // than running PURGE (PUR+ abbreviates it), which said "You don't know a spell like that." and would have
+        // purged the song itself on `purg purg`. A command typed in full (`purge`) still runs the command.
+        if (await TryCastSpellShortOverCommandAbbreviationAsync(trimmed, typedVerb, cmd))
+            return true;
+
         switch (cmd)
         {
             case "look":

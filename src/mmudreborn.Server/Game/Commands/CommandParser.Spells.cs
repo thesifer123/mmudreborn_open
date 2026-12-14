@@ -86,6 +86,19 @@ public partial class CommandParser
         await HandleResolvedCastAsync(power, target);
     }
 
+    // Only when the typed verb was an abbreviation of some command (the resolver changed it) and it is exactly the
+    // short name of a spell this player can cast.
+    private async Task<bool> TryCastSpellShortOverCommandAbbreviationAsync(string input, string typedVerb, string resolvedVerb)
+    {
+        if (resolvedVerb.Equals(typedVerb, StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (!TryParsePlayerSpellCommand(input, out var spell, out _, out var requested))
+            return false;
+        if (string.IsNullOrWhiteSpace(spell.Short) || !spell.Short.Equals(requested, StringComparison.OrdinalIgnoreCase))
+            return false;
+        return await TryHandleDirectSpellCommand(input);
+    }
+
     private async Task<bool> TryHandleDirectSpellCommand(string input)
     {
         if (!TryParsePlayerSpellCommand(input, out var spell, out var target, out _))
