@@ -269,6 +269,8 @@ public sealed partial class PostgresBootstrapper
             cmd.ExecuteNonQuery();
         using (var cmd = new NpgsqlCommand("ALTER TABLE PendingRerolls ADD COLUMN IF NOT EXISTS PreservedName CITEXT NOT NULL DEFAULT ''", conn))
             cmd.ExecuteNonQuery();
+        using (var cmd = new NpgsqlCommand("ALTER TABLE PendingRerolls ADD COLUMN IF NOT EXISTS PreservedTesterSysop INTEGER NOT NULL DEFAULT 0", conn))
+            cmd.ExecuteNonQuery();
 
         // Realm broadcast log (gossip/auction) — an append-only, size-capped scroll persisted for
         // the web explorer. Broadcast delivery is unchanged/in-memory; this is a best-effort record.

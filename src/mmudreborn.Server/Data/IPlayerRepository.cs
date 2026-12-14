@@ -81,7 +81,7 @@ public interface IPlayerRepository
         IEnumerable<(int MapNumber, int RoomNumber, long VisibleCopper, long HiddenCopper, string VisibleStacksJson, string HiddenStacksJson, bool StaticInitialized)> currencyRows);
     void ClearRoomGroundState();
 
-    void SavePendingReroll(string bbsUserName, string preservedName, long keptExperience, bool isSysop, bool toptenDisabled, string suicideRerollPassword);
+    void SavePendingReroll(string bbsUserName, string preservedName, long keptExperience, bool isSysop, bool toptenDisabled, string suicideRerollPassword, bool isTesterSysop = false);
     PendingRerollRecord? LoadPendingReroll(string bbsUserName);
     void DeletePendingReroll(string bbsUserName);
 

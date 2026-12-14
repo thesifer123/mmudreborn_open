@@ -3102,7 +3102,8 @@ public partial class CommandParser
 
         // Save pending reroll state keyed to the BBS account. The old given name is preserved so the new
         // character's name field is pre-filled with it (still editable) on the create screen.
-        _world.PlayerRepo.SavePendingReroll(bbsUserId, playerName, keptExperience, preservedIsSysop, preservedToptenDisabled, preservedSuicideRerollPassword);
+        // The tester-sysop role is carried like the sysop flag, so a tester who rerolls keeps their tools.
+        _world.PlayerRepo.SavePendingReroll(bbsUserId, playerName, keptExperience, preservedIsSysop, preservedToptenDisabled, preservedSuicideRerollPassword, _player.IsTesterSysop);
 
         // A rerolling gang leader dissolves the gang entirely; a rerolling member just drops out of it.
         if (_world.DisbandGangIfLeader(_player) == null && !string.IsNullOrWhiteSpace(_player.Gang))

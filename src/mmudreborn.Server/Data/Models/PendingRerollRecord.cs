@@ -8,6 +8,7 @@ public sealed class PendingRerollRecord
     public string PreservedName { get; set; } = "";
     public long KeptExperience { get; set; }
     public bool PreservedIsSysop { get; set; }
+    public bool PreservedTesterSysop { get; set; }
     public bool PreservedToptenDisabled { get; set; }
     public string PreservedSuicideRerollPassword { get; set; } = "";
     public string CreatedAt { get; set; } = "";
