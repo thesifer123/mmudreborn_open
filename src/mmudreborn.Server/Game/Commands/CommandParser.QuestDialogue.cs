@@ -1396,11 +1396,20 @@ public partial class CommandParser
                                 ? GetGroupSpellRecipients()
                                 : new List<Player> { _player };
 
+                            int hpBefore = _player.CurrentHP;
                             foreach (var beneficiary in beneficiaries)
                             {
                                 ApplyBuffSpellIfDuration(castSpell, beneficiary);
                                 ApplyImmediateBeneficialEffects(castSpell, beneficiary);
                             }
+
+                            // Stock prints the spell's own cast message here, as for any cast: a temple healer's
+                            // BUY MINOR HEALING (cast 219) shows "The healer casts minor healing on you!" in blue,
+                            // and the room "The healer heals <you> of N damage!". Silent, the purchase showed
+                            // nothing but the coins going. Only a spell with its own message row speaks (no
+                            // "You cast ..." fallback), so a quest's scripted helper with none stays quiet.
+                            if (castSpell.CastMessageB > 0 && _world.Database.Messages.ContainsKey(castSpell.CastMessageB))
+                                await EmitCastSuccessMessagesAsync(castSpell, Math.Max(0, _player.CurrentHP - hpBefore), MudAnsi.BrightBlue);
                             break;
                         }
 

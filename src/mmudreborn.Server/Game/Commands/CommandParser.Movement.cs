@@ -1130,8 +1130,9 @@ public partial class CommandParser
     // The synthetic "<spell name> hits you for N damage!" line was ours, and it is what leaked the raw
     // internal spell name — "desert damage hits you for 12 damage!" where stock shows spell
     // #712's CastMsgB 2015 Line1, "You suffer in the desert heat... you need water, soon!".
-    private async Task EmitCastSuccessMessagesAsync(GameSpell spell, int amount)
+    private async Task EmitCastSuccessMessagesAsync(GameSpell spell, int amount, string? colour = null)
     {
+        string c = colour ?? MudAnsi.BrightRed;   // a helpful scripted cast (a temple healer's) prints in blue
         // Line2 (the cross-target line) is unreachable here: a scripted cast has no separate caster —
         // in a no-target cast the caster player IS the target, so caster ==
         // target and the Line2 text is skipped, printing only the caster line and the room broadcast.
@@ -1153,13 +1154,13 @@ public partial class CommandParser
 
         string casterLine = FormatCastSuccessCasterLine(spell, casterTemplate, targetName, amount);
         if (!string.IsNullOrWhiteSpace(casterLine))
-            await _client.SendLineAsync($"{MudAnsi.BrightRed}{casterLine}{MudAnsi.Reset}");
+            await _client.SendLineAsync($"{c}{casterLine}{MudAnsi.Reset}");
 
         string roomLine = FormatCastSuccessRoomLine(spell, roomTemplate, _player.Name, targetName, amount);
         if (!string.IsNullOrWhiteSpace(roomLine))
         {
             _world.BroadcastToRoom(_player.CurrentMapNumber, _player.CurrentRoomNumber,
-                $"{MudAnsi.BrightRed}{roomLine}{MudAnsi.Reset}", _client);
+                $"{c}{roomLine}{MudAnsi.Reset}", _client);
         }
     }
 
