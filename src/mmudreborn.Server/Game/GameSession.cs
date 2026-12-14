@@ -281,6 +281,7 @@ public class GameSession : IGameSession
                 // combat. Stock fidelity is preserved — every state-mutating command still serializes below.
                 _client.BeginBuffering();
                 await _client.FlushDeferredBroadcastLinesAsync();
+                cmdParser.RunningOffGate = true;   // a handler that must change the world takes the gate itself
                 try
                 {
                     continueLoop = await cmdParser.ProcessCommand(trimmedInput);
@@ -290,6 +291,10 @@ public class GameSession : IGameSession
                     mmudreborn.Game.GameDiagnostics.RecordBackgroundException(ex, CommandParser.GateHoldVerbLabel(trimmedInput));
                     if (mmudreborn.Game.GameDiagnostics.RethrowBackgroundExceptions) throw;
                     continueLoop = true;
+                }
+                finally
+                {
+                    cmdParser.RunningOffGate = false;
                 }
             }
             else

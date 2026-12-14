@@ -3026,6 +3026,11 @@ public partial class CommandParser
     {
         if (!await VerifySuicideRerollPasswordAsync())
             return;
+        await RunUnderWorldGateAsync("command:suicide", SuicideCommitAsync);   // the prompt ran off-gate
+    }
+
+    private async Task SuicideCommitAsync()
+    {
 
         // SUICIDE: with more than one life you lose a life and recall to
         // the respawn room; on your last life it is a permadeath. It never runs the combat-death
@@ -3078,6 +3083,11 @@ public partial class CommandParser
     {
         if (!await VerifySuicideRerollPasswordAsync())
             return;
+        await RunUnderWorldGateAsync("command:reroll", RerollCommitAsync);   // the prompt ran off-gate
+    }
+
+    private async Task RerollCommitAsync()
+    {
 
         // Kept experience: requires sysop setting > 0 AND player has KeepMode enabled.
         int keepPercent = _world.RerollKeepExperiencePercent;
