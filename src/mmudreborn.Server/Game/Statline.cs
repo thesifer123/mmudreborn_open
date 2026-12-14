@@ -66,7 +66,19 @@ public static class Statline
             char code = template[++i];
             switch (code)
             {
-                case 'h': sb.Append(player.CurrentHP); break;
+                // %h is banded like the standard prompt's HP once it's at half or below (warning, then red at a
+                // quarter), then back to the default text colour. Above half it is left plain, so a template's own
+                // colours stand. Without it a custom statline never went red.
+                case 'h':
+                    if (player.CurrentHP <= player.MaxHP / 2)
+                    {
+                        sb.Append(GameAnsi.HpColor(player.CurrentHP, player.MaxHP, player.PaletteId))
+                          .Append(player.CurrentHP)
+                          .Append(GameColorPalettes.Resolve(player.PaletteId).Get(GameColorRole.DefaultText));
+                    }
+                    else
+                        sb.Append(player.CurrentHP);
+                    break;
                 case 'H': sb.Append(player.MaxHP); break;
                 case 'm': sb.Append(player.CurrentMana); break;
                 case 'M': sb.Append(player.MaxMana); break;

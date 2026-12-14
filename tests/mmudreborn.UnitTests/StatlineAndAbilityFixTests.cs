@@ -122,7 +122,7 @@ public sealed class StatlineAndAbilityFixTests
     {
         var p = new Player
         {
-            CurrentHP = 30,
+            CurrentHP = 60,
             MaxHP = 100,
             CurrentMana = 5,
             MaxMana = 20,
@@ -130,7 +130,7 @@ public sealed class StatlineAndAbilityFixTests
             ExpForNextLevelCached = 1500,
         };
 
-        Assert.Equal("30/100", Statline.Substitute(p, "%h/%H"));
+        Assert.Equal("60/100", Statline.Substitute(p, "%h/%H"));   // above half: plain
         Assert.Equal("5/20", Statline.Substitute(p, "%m/%M"));
         Assert.Equal("1000 500", Statline.Substitute(p, "%x %X")); // 1500 - 1000 = 500
         Assert.Equal("100%", Statline.Substitute(p, "100%%"));     // literal percent
@@ -148,7 +148,7 @@ public sealed class StatlineAndAbilityFixTests
     [Fact]
     public void Statline_render_dispatches_on_mode()
     {
-        var p = new Player { CurrentHP = 30, MaxHP = 100, StatlineMode = Statline.ModeOff };
+        var p = new Player { CurrentHP = 60, MaxHP = 100, StatlineMode = Statline.ModeOff };
         Assert.EndsWith(":", Statline.Render(p, "STANDARD"));
 
         p.StatlineMode = Statline.ModeOn;
@@ -156,7 +156,7 @@ public sealed class StatlineAndAbilityFixTests
 
         p.StatlineMode = Statline.ModeCustom;
         p.CustomStatline = "HP:%h";
-        Assert.Contains("HP:30", Statline.Render(p, "STANDARD"));
+        Assert.Contains("HP:60", Statline.Render(p, "STANDARD"));
 
         // Custom mode with no template configured falls back to the standard prompt.
         p.CustomStatline = "";
