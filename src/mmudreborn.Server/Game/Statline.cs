@@ -34,7 +34,10 @@ public static class Statline
             case ModeFullCustom:
                 if (string.IsNullOrEmpty(player.CustomStatline))
                     return standardPrompt; // no template configured yet → fall back to the standard line
-                return MudAnsi.LinePreamble + Substitute(player, player.CustomStatline) + MudAnsi.Reset;
+                // Start from default colours. Lines such as "Obvious exits:" end without a reset (as stock), and the
+                // standard prompt repaints its own colour, but a custom template that sets none took the previous
+                // line's colour: the "[" after the exits line came out green.
+                return MudAnsi.LinePreamble + MudAnsi.Reset + Substitute(player, player.CustomStatline) + MudAnsi.Reset;
 
             default: // ModeOn / ModeFull — the standard prompt
                 return standardPrompt;
