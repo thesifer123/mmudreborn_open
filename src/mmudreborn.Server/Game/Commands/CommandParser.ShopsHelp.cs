@@ -299,6 +299,40 @@ public partial class CommandParser
     private static bool IsHealerService(string target, string keyword)
         => target.Length > 0 && keyword.StartsWith(target, StringComparison.OrdinalIgnoreCase);
 
+    // BUY as stock's BUY routes it. Outside a shop room the whole line goes to the room's CMD textblock:
+    // temple healers sell their cures that way ("buy minor healing:monsters:price 50 318:cast 219"), in rooms
+    // that are not shops (Temple Healer 1/527 is a lair room). No CMD there = "You cannot BUY if you are not
+    // in a shop!"; a CMD with no matching line returns false, stock's "not handled", and the caller sends the
+    // line down the unknown-command path. In a shop room the shop sells first and the CMD textblock then gets
+    // the line too. Stock reports "not handled" there as well when the textblock has no matching line, so a
+    // purchase in a shop that carries a CMD would be followed by the unknown-command answer; that reads as an
+    // oversight and is not copied (no stock shop room's CMD has a buy line).
+    private async Task<bool> HandleBuyCommandAsync(string target, string fullCommand)
+    {
+        var room = _world.GetRoom(_player.CurrentMapNumber, _player.CurrentRoomNumber);
+        if (string.IsNullOrEmpty(target) || room == null)
+        {
+            await HandleBuy(target);
+            return true;
+        }
+
+        if (!room.IsShopRoom)
+        {
+            if (room.CMD <= 0)
+            {
+                await HandleBuy(target);
+                return true;
+            }
+
+            return await TryHandleRoomCommandTextBlockAsync(fullCommand);
+        }
+
+        await HandleBuy(target);
+        if (room.CMD > 0)
+            await TryHandleRoomCommandTextBlockAsync(fullCommand);
+        return true;
+    }
+
     private async Task HandleBuy(string target)
     {
         if (string.IsNullOrEmpty(target))

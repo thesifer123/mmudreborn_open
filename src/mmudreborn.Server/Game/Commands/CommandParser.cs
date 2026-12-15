@@ -901,7 +901,8 @@ public partial class CommandParser
                 break;
 
             case "buy":
-                await HandleBuy(args);
+                if (!await HandleBuyCommandAsync(args, trimmed))
+                    goto default;
                 break;
 
             case "sell":
