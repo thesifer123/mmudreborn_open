@@ -408,6 +408,7 @@ public partial class CommandParser
         var parts = trimmed.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
         var cmd = parts[0].ToLowerInvariant();
         var args = parts.Length > 1 ? parts[1] : "";
+        _typedVerb = parts[0];   // for the staff GOD notice (Game/StaffAudit.cs)
 
         if (cmd == "action")
         {

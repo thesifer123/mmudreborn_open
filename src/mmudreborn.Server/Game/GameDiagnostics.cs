@@ -67,7 +67,7 @@ public sealed record RoomSpellOverlapSample(
     double CauseHeldMs);
 
 // One recorded instance of the global WorldStateGate being held longer than the slow threshold, tagged
-// with where it was held ("command" / "combat" / "persist-flush"). The whole point of write-behind and
+// with where it was held ("command" / "combat" / "persist-flush" / "tick:slow" …). The whole point of write-behind and
 // the off-gate read commands is to keep these holds tiny; a slow sample here is the smoking gun for a
 // blocking call that sneaked back under the gate.
 public sealed record GateHoldSample(
@@ -433,6 +433,11 @@ public static class GameDiagnostics
     // is a Stopwatch.GetTimestamp() captured immediately after the gate was taken; the caller passes it
     // again at release. Cheap on the hot path (a subtraction + a few interlocked adds); only a hold that
     // exceeds the slow threshold allocates a retained sample.
+    // Test-only: lower the slow-sample threshold (0 = every hold becomes a retained sample) so a test can
+    // assert WHICH source recorded a hold without having to make that hold genuinely slow.
+    internal static void SetGateHoldSlowThresholdForTests(int milliseconds)
+        => _gateHoldSlowThresholdMs = Math.Max(0, milliseconds);
+
     public static void RecordGateHold(string source, long gateAcquiredTimestamp)
     {
         if (!_worldTickProfilingEnabled)
@@ -517,7 +522,7 @@ public static class GameDiagnostics
 
     public static string FormatWorldTickSample(WorldTickDiagnosticSample sample)
     {
-        return $"world tick {sample.Tick} total={sample.TotalMs}ms "
+        return $"world tick {sample.Tick} total={sample.TotalMs}ms exits={sample.TimedExitMs}ms "
             + $"lock={sample.MonsterLockMs}ms buffs={sample.MonsterBuffMs}ms dead={sample.DeadMonsterMs}ms "
             + $"move={sample.MovementMs}ms moveOut={sample.MovementAnnounceMs}ms cleanup={sample.CleanupMs}ms "
             + $"lair={sample.LairMs}ms ambient={sample.AmbientMs}ms player={sample.PlayerUpkeepMs}ms "

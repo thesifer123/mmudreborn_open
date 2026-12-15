@@ -13,6 +13,7 @@ namespace mmudreborn.UnitTests;
 // target-less area channeller in the room). Stock splits N+1 ways because its divisor keeps a seat for
 // a killer that doesn't exist; we deliberately split N ways. We used to pay nothing at all: a monster
 // bleeding out from a weapon proc gave its fighter no experience.
+[Collection(GameDiagnosticsCollection.Name)] // drives gated ticks, which write the shared gate-hold meter
 public sealed class KillerlessMonsterExperienceTests
 {
     private const int BanditId = 225;

@@ -133,6 +133,18 @@ public class InMemoryPlayerRepository : IPlayerRepository
 
     public readonly List<(string Sender, string Channel, string Message)> ChannelMessages = new();
 
+    // Staff GOD notices, in memory.
+    public readonly List<(string Source, string Text, bool Announced)> StaffAudit = [];
+
+    public void AddStaffAudit(string source, string text) => StaffAudit.Add((source, text, false));
+
+    public (List<string> Notices, int More) TakeStaffAudit(int max)
+    {
+        var open = StaffAudit.Select((row, index) => (row, index)).Where(x => !x.row.Announced).ToList();
+        foreach (var (row, index) in open) StaffAudit[index] = (row.Source, row.Text, true);
+        return (open.Take(max).Select(x => x.row.Text).ToList(), Math.Max(0, open.Count - max));
+    }
+
     public void AppendChannelMessage(string sender, string channel, string message)
     {
         ChannelMessages.Add((sender, channel, message));

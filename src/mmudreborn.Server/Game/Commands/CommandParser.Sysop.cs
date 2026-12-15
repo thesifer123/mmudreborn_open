@@ -96,6 +96,9 @@ public partial class CommandParser
             return;
         }
 
+        if (sub == "god")
+            RecordStaffGod(args);   // staff GOD notice, gossiped at the daily cleanup (Game/StaffAudit.cs)
+
         // Read-only phase 1 hooks.
         switch (sub)
         {
@@ -1316,7 +1319,7 @@ public partial class CommandParser
         await _client.SendLineAsync($"  World tick: total={worldSnapshot.TotalTicks} slow={worldSnapshot.SlowTicks} skipped={worldSnapshot.SkippedTicks} last={worldSnapshot.LastTickMs}ms max={worldSnapshot.MaxTickMs}ms");
         await _client.SendLineAsync($"  Room spell tick: total={roomSpellSnapshot.TotalTicks} slow={roomSpellSnapshot.SlowTicks} overlap={roomSpellSnapshot.OverlapTicks} last={roomSpellSnapshot.LastTickMs}ms max={roomSpellSnapshot.MaxTickMs}ms");
         // Gate hold = how long the global WorldStateGate was held per acquisition (source command/combat/
-        // persist-flush). These should stay tiny; a slow sample is the smoking gun for blocking work that
+        // persist-flush/tick:*). These should stay tiny; a slow sample is the smoking gun for blocking work that
         // slipped back under the gate. avg/max are across ALL holds since the last clear.
         await _client.SendLineAsync($"  Gate hold: total={gateSnapshot.TotalHolds} slow(>{gateSnapshot.SlowThresholdMs}ms)={gateSnapshot.SlowHolds} avg={gateSnapshot.AverageMs:F2}ms max={gateSnapshot.MaxMs:F2}ms");
         // Live snapshot of who holds the world lock at the instant DIAG ran — usually idle. Catching a
@@ -3350,6 +3353,7 @@ public partial class CommandParser
         ("DISCONNECTITEMS", "Drop-carrier penalty item cost: how many carried/worn items hit the floor. Default 3. Loyal (ability 100) items are never dropped, but a worn Loyal item still consumes a slot of the budget — a stock quirk of the hangup equipment loop. Only applies when DISCONNECTPENALTY is not NONE."),
         ("MINEPS", "Player-set minimum evil points -- non-stock. OFF (default/stock): evil-point forgiveness drifts every character down the scale toward Saint, so a player left scripting overnight loses their band (Outlaw -> Seedy) and update_allowed_worn_items strips the gear that band allowed. ON: a player may type SET MINEPS <amount> to pin a floor the forgiveness tick will not carry them below (SET MINEPS OFF clears it). It never GRANTS evil points -- the standing is still earned by doing the deeds -- and it clamps ONLY the passive drift: the stock FORGIVE refund, quest absolution and sysop changes still move a character freely. Turning this off ignores every stored floor without erasing it."),
         ("QUESTALLPARTY", "Main-quest party-drop convenience. OFF (stock): a main-quest item a monster DROPS on death (gleaming shard, elf-head, the severed heads, iron crown, obsidian talisman, red parchment, spectral webbing, locked wooden box) drops a SINGLE copy to the floor, so a party of N must kill the monster N times — one turn-in each. ON: one copy is placed in the inventory of EACH engaged player who is on that quest and hasn't yet passed the step that uses it (over-encumbrance falls to the floor); if no one in the fight needs it, the stock single floor drop happens instead. Only the curated main-quest ground-drop items are affected; normal loot is unchanged. (The other 'received when you kill' quest items — Eternal Fire, Storm Spirit, Heartstone, etc. — already deliver room-wide via the boss's death-spell and are unaffected.)"),
+        ("STAFFGODGOSSIP", "Staff GOD notices -- non-stock. OFF (default): SYSOP GOD use is not recorded or announced. ON: every SYSOP GOD a staff member types is kept, and at the end of the daily cleanup each one not yet told is gossiped to everyone online as \"Sysop gossips: Sysop GOD Power Used: <who> - <command>\" (oldest first, at most 40, then a count of the rest). Notices survive a restart and are told once. Only GOD is announced; the rest of SYSOP stays quiet."),
         ("SELLWORN", "Selling worn gear. OFF (default, a QOL rule): SELL and APPRAISE only look at items in your pack, so gear you are wearing can't be sold — SELL says \"Remove <item> before trying to sell.\" ON (stock): SELL/APPRAISE also match worn gear, which counts toward 'Please be more specific' and can be sold straight off your body — except a cursed item you are wearing, which can't be sold unless you carry another copy (\"You may not sell that item!\")."),
     };
 
@@ -3454,6 +3458,7 @@ public partial class CommandParser
             await _client.SendLineAsync($"  SURPRISEROUND: {(_world.SurpriseRoundEnabled ? "ON (non-bs weapon: backstab-damage silent surprise)" : "OFF (non-bs weapon: plain normal attack)")} (real backstabs always silent)");
             await _client.SendLineAsync($"  QUESTALLPARTY: {(_world.QuestDropToAllParty ? "ON" : "OFF")} (main-quest ground-drop items go to each engaged party member on that quest step, not one to the floor)");
             await _client.SendLineAsync($"  SELLWORN: {(_world.SellWornEnabled ? "ON" : "OFF")} (SELL/APPRAISE may match gear you are wearing; ON is stock)");
+            await _client.SendLineAsync($"  STAFFGODGOSSIP: {(_world.StaffGodGossipEnabled ? "ON" : "OFF")} (staff SYSOP GOD use is gossiped to everyone at the daily cleanup)");
             await _client.SendLineAsync($"  MINEPS: {(_world.MinEvilPointsEnabled ? "ON" : "OFF")} (players may SET MINEPS <amount> to floor their evil-point forgiveness)");
             await _client.SendLineAsync($"  DEATHLOG: {(_world.DeathLogEnabled ? "ON" : "OFF")} (track the last {Player.MaxDeathLogEntries} deaths + killer, shown on `stat all`; non-stock)");
             await _client.SendLineAsync($"  DISCONNECTPENALTY: {GameWorld.DescribeDisconnectPenaltyLevel(_world.DisconnectPenaltyLevel)} (stock default HIGH; ours NONE) — cost {_world.DisconnectPenaltyMinHpPercent}-{_world.DisconnectPenaltyMaxHpPercent}% MaxHP + up to {_world.DisconnectPenaltyMaxItemsDropped} items");
@@ -3479,6 +3484,7 @@ public partial class CommandParser
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE SURPRISEROUND <on|off>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE QUESTALLPARTY <on|off>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE SELLWORN <on|off>");
+            await _client.SendLineAsync("Syntax: SYSOP CONFIGURE STAFFGODGOSSIP <on|off>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE MINEPS <on|off>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE QOLFUNCTIONS <on|off> (master switch for QOL commands)");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE QOL [getall|statall|abil|room|hall|setlook|home|webwho|qty|spells] <on|off|auto>");
@@ -3737,6 +3743,28 @@ public partial class CommandParser
 
             _world.SetQuestDropToAllParty(enabled.Value);
             await _client.SendLineAsync($"QUESTALLPARTY set to {(_world.QuestDropToAllParty ? "ON (each engaged party member receives the quest drop in inventory)" : "OFF (stock — a single copy drops to the ground)")}.");
+            return;
+        }
+        if (setting is "staffgodgossip" or "godgossip")
+        {
+            if (tokens.Length == 1)
+            {
+                await _client.SendLineAsync($"STAFFGODGOSSIP is currently {(_world.StaffGodGossipEnabled ? "ON" : "OFF")}.");
+                return;
+            }
+
+            var val = tokens[1].ToLowerInvariant();
+            bool? enabled = val is "1" or "on" or "true" or "yes" ? true
+                          : val is "0" or "off" or "false" or "no" ? false
+                          : null;
+            if (enabled is null)
+            {
+                await _client.SendLineAsync("Syntax: SYSOP CONFIGURE STAFFGODGOSSIP <on|off>  (gossip staff SYSOP GOD use at the daily cleanup; default OFF)");
+                return;
+            }
+
+            _world.SetStaffGodGossipEnabled(enabled.Value);
+            await _client.SendLineAsync($"STAFFGODGOSSIP set to {(_world.StaffGodGossipEnabled ? "ON (each SYSOP GOD typed is kept and gossiped at the daily cleanup)" : "OFF (SYSOP GOD use is not recorded or announced)")}.");
             return;
         }
         if (setting is "sellworn")

@@ -91,6 +91,13 @@ public interface IPlayerRepository
     /// </summary>
     void AppendChannelMessage(string sender, string channel, string message);
 
+    /// <summary>Keep a staff GOD notice until the daily cleanup tells it (Game/StaffAudit.cs).</summary>
+    void AddStaffAudit(string source, string text) { }
+
+    /// <summary>The staff notices not yet told, oldest first (at most <paramref name="max"/>), and how many more were
+    /// left; every one returned or counted is marked told.</summary>
+    (List<string> Notices, int More) TakeStaffAudit(int max) => ([], 0);
+
     void SaveHallOfFameEntry(HallOfFameEntry entry);
     IReadOnlyList<HallOfFameEntry> GetHallOfFameEntries(int limit = 20);
 

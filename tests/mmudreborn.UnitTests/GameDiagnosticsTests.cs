@@ -8,6 +8,23 @@ namespace mmudreborn.UnitTests;
 [Collection(GameDiagnosticsCollection.Name)]
 public sealed class GameDiagnosticsTests
 {
+    // The timed-exit phase is the first thing a medium tick runs. A tick whose time went there used to
+    // print as a big total with every listed phase at 0, hiding where it went.
+    [Fact]
+    public void FormatWorldTickSample_prints_the_timed_exit_phase()
+    {
+        var sample = new WorldTickDiagnosticSample(
+            DateTime.UtcNow, Tick: 42, TotalMs: 900, TimedExitMs: 870,
+            MonsterLockMs: 0, MonsterBuffMs: 0, DeadMonsterMs: 0, MovementMs: 0, MovementAnnounceMs: 0,
+            CleanupMs: 0, LairMs: 0, AmbientMs: 0, PersistMs: 0, PlayerUpkeepMs: 30,
+            MovementCount: 0, ActiveTrueLairRooms: 0, TrueLairRoomsScanned: 0, TrueLairRoomsProcessed: 0,
+            PlayerRooms: 0, AdjacentRoomsChecked: 0, SpawnAttempts: 0, MonstersSpawned: 0);
+
+        string line = GameDiagnostics.FormatWorldTickSample(sample);
+
+        Assert.Contains("total=900ms exits=870ms ", line);
+    }
+
     [Fact]
     public void RecordBackgroundException_keeps_latest_exception_for_diagnosis()
     {

@@ -148,7 +148,7 @@ public class PlayerRepository : IPlayerRepository
              QuestAbilities,
              BankBalances,
              ActiveSpells, DeathLog, PoisonLevel, TesterSysop, LastCleanupUtc, GangHouseFlags, PlayedHalfMinutes,
-             Inventory, Equipment)
+             Inventory, Equipment, ItemState)
             VALUES
             (@name, @pass, @race, @class, @level, @exp,
              @hp, @maxhp, @mana, @maxmana, @spellcasting,
@@ -166,7 +166,7 @@ public class PlayerRepository : IPlayerRepository
              @questabilities,
              @bankbalances,
              @activespells, @deathlog, @poisonlevel, @testersysop, @lastcleanuputc, @ganghouseflags, @playedhalfminutes,
-             @inv, @equip)
+             @inv, @equip, @itemstate)
             ON CONFLICT (Name) DO UPDATE SET
              Name = EXCLUDED.Name,
              PasswordHash = EXCLUDED.PasswordHash,
@@ -255,7 +255,8 @@ public class PlayerRepository : IPlayerRepository
              GangHouseFlags = EXCLUDED.GangHouseFlags,
              PlayedHalfMinutes = EXCLUDED.PlayedHalfMinutes,
              Inventory = EXCLUDED.Inventory,
-             Equipment = EXCLUDED.Equipment";
+             Equipment = EXCLUDED.Equipment,
+             ItemState = EXCLUDED.ItemState";
 
     public void SavePlayer(Player player)
         => ExecutePlayerUpsert(BuildPlayerSaveParameters(player));
@@ -418,6 +419,8 @@ public class PlayerRepository : IPlayerRepository
             P("@playedhalfminutes", player.PlayedHalfMinutes),
             P("@inv", JsonSerializer.Serialize(player.Inventory)),
             P("@equip", JsonSerializer.Serialize(player.Equipment)),
+            // Item charges / light time, so a restart does not refill them (PlayerItemStatePersistence).
+            P("@itemstate", mmudreborn.Server.PlayerItemStatePersistence.CaptureForSave(player)),
         };
     }
 
@@ -500,6 +503,48 @@ public class PlayerRepository : IPlayerRepository
         cmd.Parameters.AddWithValue("@pass", passwordHash);
 
         return cmd.ExecuteNonQuery() > 0;
+    }
+
+    // Staff GOD notices (Game/StaffAudit.cs).
+    public void AddStaffAudit(string source, string text)
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "INSERT INTO StaffAudit (Source, Text) VALUES (@source, @text)";
+        cmd.Parameters.AddWithValue("@source", source);
+        cmd.Parameters.AddWithValue("@text", text);
+        cmd.ExecuteNonQuery();
+    }
+
+    public (List<string> Notices, int More) TakeStaffAudit(int max)
+    {
+        using var conn = OpenConnection();
+        using var tx = conn.BeginTransaction();
+        var notices = new List<string>();
+        int more = 0;
+        long last = 0;
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "SELECT Id, Text FROM StaffAudit WHERE Announced = 0 ORDER BY Id FOR UPDATE";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                last = reader.GetInt64(0);
+                if (notices.Count < max) notices.Add(reader.GetString(1));
+                else more++;
+            }
+        }
+        if (last > 0)
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "UPDATE StaffAudit SET Announced = 1 WHERE Announced = 0 AND Id <= @last";
+            cmd.Parameters.AddWithValue("@last", last);
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
+        return (notices, more);
     }
 
     public void AppendChannelMessage(string sender, string channel, string message)
@@ -860,6 +905,12 @@ public class PlayerRepository : IPlayerRepository
 
         var equip = reader.GetString(reader.GetOrdinal("Equipment"));
         player.Equipment = JsonSerializer.Deserialize<Dictionary<string, int>>(equip) ?? [];
+
+        // Saved item charges / light time, put back when the player enters the world (PlayerItemStatePersistence.Apply).
+        // Looked up by name so a reader over a column list without ItemState still works.
+        for (int c = 0; c < reader.FieldCount; c++)
+            if (string.Equals(reader.GetName(c), "ItemState", StringComparison.OrdinalIgnoreCase))
+            { player.ItemState = reader.IsDBNull(c) ? "" : reader.GetString(c); break; }
 
         if (player.BaseStrength == 0 && player.Strength > 0)
         {

@@ -476,6 +476,8 @@ public class Player
     public List<long> InventoryInstanceIds { get; set; } = [];
     public Dictionary<string, int> Equipment { get; set; } = []; // slot -> item number
     public Dictionary<string, long> EquipmentInstanceIds { get; set; } = [];
+    // Saved item charges / light time (Players.ItemState JSON), applied at world entry (PlayerItemStatePersistence).
+    [JsonIgnore] public string ItemState { get; set; } = "";
     public Dictionary<int, long> BankBalances { get; set; } = [];
 
     // Combat state

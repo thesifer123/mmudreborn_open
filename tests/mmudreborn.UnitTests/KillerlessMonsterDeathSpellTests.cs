@@ -11,6 +11,7 @@ namespace mmudreborn.UnitTests;
 // exit trap — still casts its DeathSpell. Stock's kill routine casts it on every monster death and never
 // passes the killer, so a quest boss that bleeds out still delivers its quest to the players in its room,
 // and a monster that summons on death still summons. We used to skip the DeathSpell on these deaths.
+[Collection(GameDiagnosticsCollection.Name)] // drives gated ticks, which write the shared gate-hold meter
 public sealed class KillerlessMonsterDeathSpellTests
 {
     private const int BossId = 300;

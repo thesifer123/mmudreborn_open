@@ -206,18 +206,22 @@ public partial class GameWorld
     // beat already mutate world/player state under this gate ("one cooperative thread"); the
     // background ticks (regen, poison, active-spell upkeep, room-spell casts, monster movement/spawn)
     // MUST hold it too or they race a command mid-mutation and throw "Collection was modified" (e.g. a
-    // tick removing an expired ActiveSpell while a command enumerates the same list). Gate-hold time is
-    // not recorded here — each tick has its own duration profiling; only the fault is captured, tagged
-    // with `source` so SYSOP DIAG points at the culprit subsystem.
+    // tick removing an expired ActiveSpell while a command enumerates the same list). The hold is
+    // recorded in the gate-hold meter under `source`, alongside commands/combat/persist-flush: a tick that
+    // froze the world (the slow tick, the daily cleanup inside the medium tick) shows up in SYSOP DIAG's
+    // gate-hold max/list and the health monitor instead of only indirectly as room-spell overlaps. A
+    // fault is captured tagged with the same `source` so SYSOP DIAG points at the culprit subsystem.
     private void RunGatedTickBody(string source, Action body)
     {
         try
         {
             WorldStateGate.Wait();
+            long gateAcquiredTimestamp = Stopwatch.GetTimestamp();
             GameDiagnostics.MarkGateAcquired(source);
             try { body(); }
             finally
             {
+                GameDiagnostics.RecordGateHold(source, gateAcquiredTimestamp);
                 GameDiagnostics.MarkGateReleased();
                 WorldStateGate.Release();
             }
@@ -2542,7 +2546,8 @@ public partial class GameWorld
         _lastCleanupAtUtc = now;
         PlayerRepo.SetServerSettingText("LastCleanupUtc", now.ToString("o"));
 
-        Console.WriteLine($"Starting daily cleanup at {now:yyyy-MM-dd HH:mm:ss} UTC");
+        // Logged in the server's local time, the clock CleanupTime is set in, with the UTC beside it.
+        Console.WriteLine($"Starting daily cleanup at {now.ToLocalTime():yyyy-MM-dd HH:mm:ss} local ({now:HH:mm} UTC)");
         foreach (var player in GetAllOnlinePlayers())
             SendToPlayer(player.Name, $"{MudAnsi.BrightYellow}Daily maintenance is starting...{MudAnsi.Reset}");
 
@@ -2559,6 +2564,7 @@ public partial class GameWorld
         Console.WriteLine($"Cleanup complete: {recharged} items recharged, {deletedGround} ground items deleted, {hiddenGround} hidden, {restoredPlaced} placed items restored.");
         foreach (var player in GetAllOnlinePlayers())
             SendToPlayer(player.Name, $"{MudAnsi.BrightYellow}Daily maintenance complete.{MudAnsi.Reset}");
+        AnnounceStaffAudit();   // staff GOD notices since the last cleanup, gossiped as the Sysop
     }
 
     // Called at login: catch a character up on a cleanup that fired while they were offline. The stamp

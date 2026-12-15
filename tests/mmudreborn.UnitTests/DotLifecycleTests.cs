@@ -13,6 +13,7 @@ namespace mmudreborn.UnitTests;
 // the routine spell upkeep, abilities 1/8) must drain `magnitude` HP per tick — SILENTLY, no
 // damage number — for exactly `duration` ticks, then drop the slot. This pins that end-to-end lifecycle so
 // a regression can't turn a DoT back into a no-op or an instant hit.
+[Collection(GameDiagnosticsCollection.Name)] // drives gated ticks, which write the shared gate-hold meter
 public sealed class DotLifecycleTests
 {
     [Fact]

@@ -11,6 +11,7 @@ namespace mmudreborn.UnitTests;
 // calls once per ~10 ms main-loop pass for each player in the game. So how soon a monster is updated
 // depends on its slot and on how many players are in the game. The background save, one record per
 // step, is what clears a monster's dirty byte, and a dirty guard patrols past the wander budget.
+[Collection(GameDiagnosticsCollection.Name)] // drives gated ticks, which write the shared gate-hold meter
 public sealed class MonsterSweepTests
 {
     private const int GuardGroup = 5;

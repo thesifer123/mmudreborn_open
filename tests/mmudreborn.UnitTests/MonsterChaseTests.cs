@@ -10,6 +10,7 @@ namespace mmudreborn.UnitTests;
 // rolls its FollowPercent and follows through the same exit. One that didn't make it keeps trying on its
 // fast updates: if the player is elsewhere on the map, visible to it and not mid-step, it rolls again and
 // moves one room along the player's own trail; anything else is a miss, and 16 misses end the lock.
+[Collection(GameDiagnosticsCollection.Name)] // drives gated ticks, which write the shared gate-hold meter
 public sealed class MonsterChaseTests
 {
     private const int Group = 7;

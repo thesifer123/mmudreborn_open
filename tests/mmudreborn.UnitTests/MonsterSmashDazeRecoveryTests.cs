@@ -11,6 +11,7 @@ namespace mmudreborn.UnitTests;
 // a timer: once per attack round the monster takes part in (its own, or a player's against it), on each fast
 // update while it is locked onto a player or owned, and on each wander attempt that reaches the mover while
 // it is not locked. Only the first two announce "Slightly dazed the X rises from the floor."
+[Collection(GameDiagnosticsCollection.Name)] // drives gated ticks, which write the shared gate-hold meter
 public sealed class MonsterSmashDazeRecoveryTests
 {
     private const int GuardGroup = 5;
