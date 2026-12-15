@@ -273,6 +273,12 @@ public partial class CommandParser
         if (cmd == "train")
             return parts.Length > 1 && parts[1].Trim().Equals("stats", StringComparison.OrdinalIgnoreCase);
 
+        // REROLL and SUICIDE ask for the suicide password and wait for it to be typed; under the gate that froze the
+        // world for as long as the typing took (a 5.9 s source=command:reroll hold in SYSOP DIAG). The prompt runs
+        // off-gate; the handlers take the gate themselves for the change (RunUnderWorldGateAsync).
+        if (cmd is "reroll" or "suicide")
+            return true;
+
         // SYSOP is a single verb with many sub-commands; only the read-only ones go off-gate. A bare
         // "sysop" just prints the help menu (read-only), so it qualifies too.
         if (cmd == "sysop")

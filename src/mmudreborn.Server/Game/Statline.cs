@@ -34,7 +34,12 @@ public static class Statline
             case ModeFullCustom:
                 if (string.IsNullOrEmpty(player.CustomStatline))
                     return standardPrompt; // no template configured yet → fall back to the standard line
-                return MudAnsi.LinePreamble + Substitute(player, player.CustomStatline) + MudAnsi.Reset;
+                // Start from the default text colour, as stock does for every prompt (the standard one
+                // below opens the same way). Lines such as "Obvious exits:" end without a reset (as stock), so a
+                // custom template that sets no colour took the previous line's: the "[" after the exits line came
+                // out green.
+                return MudAnsi.LinePreamble + GameColorPalettes.Resolve(player.PaletteId).Get(GameColorRole.DefaultText)
+                       + Substitute(player, player.CustomStatline) + MudAnsi.Reset;
 
             default: // ModeOn / ModeFull — the standard prompt
                 return standardPrompt;
@@ -51,6 +56,9 @@ public static class Statline
     public static string Substitute(Game.Player player, string template)
     {
         var sb = new StringBuilder(template.Length + 16);
+        // Stock colours %h only after a %d, until a %fN or %bN sets a colour of the template's
+        // own: the HP is then banded like the standard prompt's and followed by the default text colour.
+        bool colourHp = false;
         for (int i = 0; i < template.Length; i++)
         {
             char c = template[i];
@@ -63,31 +71,56 @@ public static class Statline
             char code = template[++i];
             switch (code)
             {
-                case 'h': sb.Append(player.CurrentHP); break;
+                // %h after a %d is banded like the standard prompt's HP (warning, then red at a quarter), then back
+                // to the default text colour, as stock. Without a %d it is plain, as stock.
+                case 'h':
+                    if (colourHp)
+                    {
+                        sb.Append(GameAnsi.HpColor(player.CurrentHP, player.MaxHP, player.PaletteId))
+                          .Append(player.CurrentHP)
+                          .Append(GameColorPalettes.Resolve(player.PaletteId).Get(GameColorRole.DefaultText));
+                    }
+                    else
+                        sb.Append(player.CurrentHP);
+                    break;
                 case 'H': sb.Append(player.MaxHP); break;
                 case 'm': sb.Append(player.CurrentMana); break;
                 case 'M': sb.Append(player.MaxMana); break;
                 case 'c': sb.Append(CurrencyHelper.ToCopper(player)); break;
                 case 'x': sb.Append(player.Experience); break;
                 case 'X': sb.Append(System.Math.Max(0, player.ExpForNextLevelCached - player.Experience)); break;
-                case 'r': if (player.IsResting) sb.Append(" (Resting) "); break;
+                // %r is the rest-state tag, so it shows meditating too, as the standard prompt does. Without it
+                // MegaMud never saw "(Meditating)" on a custom statline and kept re-sending MEDITATE.
+                case 'r':
+                    if (player.IsResting) sb.Append(" (Resting) ");
+                    else if (player.IsMeditating) sb.Append(" (Meditating) ");
+                    break;
                 case 'w': /* message-waiting/warning flag — not tracked in this model */ break;
                 case 'B': sb.Append("\x1b[1m"); break;  // bold
                 case 'N': sb.Append("\x1b[0m"); break;  // normal
                 case 'U': sb.Append("\x1b[4m"); break;  // underline
                 case 'L': sb.Append("\x1b[5m"); break;  // blink
                 case 'R': sb.Append("\x1b[7m"); break;  // reverse
-                case 'd': sb.Append("\x1b[0m"); break;  // default colours
+                case 'd': // default colours: the palette's default text colour, as stock; turns on %h's colour
+                    sb.Append(GameColorPalettes.Resolve(player.PaletteId).Get(GameColorRole.DefaultText));
+                    colourHp = true;
+                    break;
                 case 'n': sb.Append("\r\n"); break;     // line-break
                 case '%': sb.Append('%'); break;        // literal percent
                 case 'f': // %fN — foreground colour 0-7
                     if (i + 1 < template.Length && template[i + 1] is >= '0' and <= '7')
+                    {
                         sb.Append("\x1b[3").Append(template[++i]).Append('m');
+                        colourHp = false;
+                    }
                     else { sb.Append('%').Append(code); }
                     break;
                 case 'b': // %bN — background colour 0-7
                     if (i + 1 < template.Length && template[i + 1] is >= '0' and <= '7')
+                    {
                         sb.Append("\x1b[4").Append(template[++i]).Append('m');
+                        colourHp = false;
+                    }
                     else { sb.Append('%').Append(code); }
                     break;
                 default:

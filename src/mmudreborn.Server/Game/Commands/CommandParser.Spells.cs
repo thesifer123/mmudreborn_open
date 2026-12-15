@@ -1979,6 +1979,7 @@ public partial class CommandParser
         damage = ApplyOffensiveMagicResistance(spell, damage, target.MagicResist, targetHasAntiMagic);
 
         target.CurrentHP -= damage;
+        if (damage > 0) target.RecordDamageSource(_player.Name);   // the death log names the spell's caster
         ApplyDrainToCaster(spell, damage);
         await SendPlayerDamageSpellMessagesAsync(spell, target, damage, toldFlags);
 
@@ -2472,6 +2473,9 @@ public partial class CommandParser
         damage = ApplyOffensiveMagicResistance(spell, damage, target.MagicResist, playerHasAntiMagic);
 
         target.CurrentHP -= damage;
+        // The death log names the casting monster. Only melee, traps and trap spells recorded a source, so a death
+        // to a monster's spell named whatever last hit the character, perhaps a monster from an earlier fight elsewhere.
+        if (damage > 0) target.RecordDamageSource(GetMonsterCastDisplayName(attacker));
         AddMonsterDirectDamageSpellMessages(playerMessages, roomMessages, attacker, spell, damage, target);
 
         if (target.CurrentHP > Player.DeathHP && SpellIsKnockdown(spell))

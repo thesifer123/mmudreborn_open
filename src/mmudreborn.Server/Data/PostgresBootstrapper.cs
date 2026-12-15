@@ -44,6 +44,7 @@ public sealed partial class PostgresBootstrapper
         EnsureShopsItemNowImported(conn);
         EnsureRoomMaxAreaImported(conn);
         EnsureRoomByNumberImported(conn);
+        MoveGettableHiddenItemsToGround(conn);
     }
 
     private void EnsureDatabaseExists()
@@ -268,6 +269,8 @@ public sealed partial class PostgresBootstrapper
         using (var cmd = new NpgsqlCommand(pendingRerollsSql, conn))
             cmd.ExecuteNonQuery();
         using (var cmd = new NpgsqlCommand("ALTER TABLE PendingRerolls ADD COLUMN IF NOT EXISTS PreservedName CITEXT NOT NULL DEFAULT ''", conn))
+            cmd.ExecuteNonQuery();
+        using (var cmd = new NpgsqlCommand("ALTER TABLE PendingRerolls ADD COLUMN IF NOT EXISTS PreservedTesterSysop INTEGER NOT NULL DEFAULT 0", conn))
             cmd.ExecuteNonQuery();
 
         // Staff GOD notices, gossiped at the daily cleanup (Game/StaffAudit.cs).

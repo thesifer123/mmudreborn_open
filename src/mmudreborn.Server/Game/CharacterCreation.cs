@@ -970,18 +970,30 @@ public class CharacterCreation
                     break;
                 }
 
-                if (key == "?" && helpRenderer != null && typedDigits.Length == 0)
+                // A line whose first word is HELP is help too, as stock reads it (a first word of `?`
+                // or `help`): "help fae" shows the topic, "help" alone the list again. Only digits and `?` were
+                // accepted here. Stock refuses any other word ("fae" alone is not a race number), so a letter line
+                // that isn't HELP stays "Invalid choice".
+                bool wordHelp = key.Length == 1 && char.IsLetter(key[0]);
+                if ((key == "?" || wordHelp) && helpRenderer != null && typedDigits.Length == 0)
                 {
                     // Stock's `?` at the race/class prompt has two paths:
                     // bare `?` redisplays the compact list (display_*_list), while `? <topic>` calls
                     // or the help-file system. Echo the `?` the key-reader swallowed,
                     // then read the rest of the line as the topic.
-                    await _client.SendAsync($"{MudAnsi.White}?{MudAnsi.Reset}");
+                    await _client.SendAsync($"{MudAnsi.White}{key}{MudAnsi.Reset}");
                     string? topicLine = await _client.ReadLineEchoAsync(true, ct);
                     if (topicLine == null)
                         return -1;
 
-                    string topic = topicLine.Trim();
+                    string? topic = wordHelp ? HelpTopicFromLine(key + topicLine) : topicLine.Trim();
+                    if (topic == null)
+                    {
+                        errorMessage = "Invalid choice, try again.";
+                        restartPrompt = true;
+                        break;
+                    }
+
                     if (topic.Length == 0)
                     {
                         showingHelp = true; // bare `?` — redisplay the list
@@ -1159,5 +1171,23 @@ public class CharacterCreation
                 $"{MudAnsi.White}[{MudAnsi.BrightWhite}{cls.Number}{MudAnsi.White}]{spacing}{cls.Name}{MudAnsi.Reset}");
         }
         await _client.SendLineAsync();
+    }
+
+    /// <summary>
+    /// The help topic in a line typed at the race or class prompt: "help fae" and "? fae" give "fae"; "help" or "?"
+    /// alone give "" (show the list again). Any other line ("fae", "helpful") is not a help request and gives null.
+    /// </summary>
+    public static string? HelpTopicFromLine(string? line)
+    {
+        string t = (line ?? "").Trim();
+        if (t.Equals("help", StringComparison.OrdinalIgnoreCase))
+            return "";
+        if (t.StartsWith("help ", StringComparison.OrdinalIgnoreCase))
+            t = t[5..].Trim();
+        else if (!t.StartsWith('?'))
+            return null;
+        if (t.StartsWith('?'))
+            t = t[1..].Trim();
+        return t;
     }
 }

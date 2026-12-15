@@ -1093,14 +1093,16 @@ public partial class CommandParser
             // the raw input as a room exit / text command before giving up. So "jump west" at a bridge
             // crosses it even for a non-mystic, because the jumpkick verb yields and the text-command
             // exit ("jump west") matches. Mirror that fall-through here before the error.
-            if (await TryHandleRoomAction(fullCommand))
-                return;
-
+            //
             // KICK/PUNCH/JUMPKICK simply return 0 when the caster lacks the ability
             // (there is NO "you don't know the first thing about kicking/…" string — only smash/bash
             // have one). The dispatcher then prints the generic fall-through line. So a class without
             // the ability gets "Your command had no effect.", target present or not.
-            await _client.SendLineAsync("Your command had no effect.");
+            //
+            // The rest of that fall-through is stock's too: after the room it tries the spellbook (an exact spell
+            // short name), then socials, then talk. So a bard's `purg jau` (PURG is punch in stock's command tree)
+            // sings song of purging, where it had said "Your command had no effect."
+            await HandleUnhandledCommandAsync(fullCommand, attackType, args);
             return;
         }
 
@@ -3026,6 +3028,11 @@ public partial class CommandParser
     {
         if (!await VerifySuicideRerollPasswordAsync())
             return;
+        await RunUnderWorldGateAsync("command:suicide", SuicideCommitAsync);   // the prompt ran off-gate
+    }
+
+    private async Task SuicideCommitAsync()
+    {
 
         // SUICIDE: with more than one life you lose a life and recall to
         // the respawn room; on your last life it is a permadeath. It never runs the combat-death
@@ -3078,6 +3085,11 @@ public partial class CommandParser
     {
         if (!await VerifySuicideRerollPasswordAsync())
             return;
+        await RunUnderWorldGateAsync("command:reroll", RerollCommitAsync);   // the prompt ran off-gate
+    }
+
+    private async Task RerollCommitAsync()
+    {
 
         // Kept experience: requires sysop setting > 0 AND player has KeepMode enabled.
         int keepPercent = _world.RerollKeepExperiencePercent;
@@ -3102,7 +3114,8 @@ public partial class CommandParser
 
         // Save pending reroll state keyed to the BBS account. The old given name is preserved so the new
         // character's name field is pre-filled with it (still editable) on the create screen.
-        _world.PlayerRepo.SavePendingReroll(bbsUserId, playerName, keptExperience, preservedIsSysop, preservedToptenDisabled, preservedSuicideRerollPassword);
+        // The tester-sysop role is carried like the sysop flag, so a tester who rerolls keeps their tools.
+        _world.PlayerRepo.SavePendingReroll(bbsUserId, playerName, keptExperience, preservedIsSysop, preservedToptenDisabled, preservedSuicideRerollPassword, _player.IsTesterSysop);
 
         // A rerolling gang leader dissolves the gang entirely; a rerolling member just drops out of it.
         if (_world.DisbandGangIfLeader(_player) == null && !string.IsNullOrWhiteSpace(_player.Gang))

@@ -1648,53 +1648,10 @@ public partial class CommandParser
             return;
         }
 
-        var discovered = new Dictionary<(int Map, int Room), (int X, int Y)>();
-        var q = new Queue<((int Map, int Room) Room, int X, int Y, int Depth)>();
-        discovered[(room.MapNumber, room.RoomNumber)] = (0, 0);
-        q.Enqueue(((room.MapNumber, room.RoomNumber), 0, 0, 0));
-
-        while (q.Count > 0)
-        {
-            var cur = q.Dequeue();
-            if (cur.Depth >= 4) continue;
-
-            var curRoom = _world.GetRoom(cur.Room.Map, cur.Room.Room);
-            if (curRoom == null) continue;
-
-            foreach (var (dir, next) in curRoom.GetExits())
-            {
-                if (next.Map != room.MapNumber) continue;
-                if (!TryGetDirectionOffset(dir, out var dx, out var dy)) continue;
-
-                var nextPos = (cur.X + dx, cur.Y + dy);
-                var key = (next.Map, next.Room);
-                if (discovered.ContainsKey(key)) continue;
-                if (Math.Abs(nextPos.Item1) > 5 || Math.Abs(nextPos.Item2) > 5) continue;
-
-                discovered[key] = nextPos;
-                q.Enqueue((key, nextPos.Item1, nextPos.Item2, cur.Depth + 1));
-            }
-        }
-
-        await _client.SendLineAsync($"[SYSOP MAP] {room.MapNumber}/{room.RoomNumber} {room.Name}");
-        int minX = -5, maxX = 5, minY = -5, maxY = 5;
-        for (int y = maxY; y >= minY; y--)
-        {
-            var line = new char[(maxX - minX + 1) * 2 + 1];
-            Array.Fill(line, ' ');
-            for (int x = minX; x <= maxX; x++)
-            {
-                char ch = ' ';
-                if (x == 0 && y == 0)
-                    ch = '@';
-                else if (discovered.Values.Any(pos => pos.X == x && pos.Y == y))
-                    ch = '#';
-                line[(x - minX) * 2] = ch;
-            }
-            await _client.SendLineAsync(new string(line).TrimEnd());
-        }
-
-        await _client.SendLineAsync("Legend: @ = current room, # = mapped room");
+        // Rooms joined by their exits, X you, S shops, L lairs, + stairs, stubs off the edge, and a legend
+        // (SysopMapRenderer). The old view drew an unlinked "#" per room, so the paths could not be seen.
+        foreach (var line in SysopMapRenderer.Render(room, k => _world.GetRoom(k.Map, k.Room)))
+            await _client.SendLineAsync(line);
     }
 
     private async Task HandleSysopBuffers(string args)

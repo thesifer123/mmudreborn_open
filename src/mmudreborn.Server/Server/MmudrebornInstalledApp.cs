@@ -111,6 +111,8 @@ public sealed class MmudrebornInstalledApp : IBbsInstalledApp
             player.Experience = pendingReroll.KeptExperience;
             if (pendingReroll.PreservedIsSysop)
                 player.IsSysop = true;
+            if (pendingReroll.PreservedTesterSysop)
+                player.IsTesterSysop = true;
             player.IsToptenDisabled = pendingReroll.PreservedToptenDisabled;
             player.SuicideRerollPassword = pendingReroll.PreservedSuicideRerollPassword;
             _world.PlayerRepo.SavePlayer(player);

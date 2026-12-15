@@ -1124,7 +1124,11 @@ public partial class CommandParser
     // (Line3's last arg is a damage descriptor, which just sprintf's the number — which is why
     // the stock rows spell it "%s damage" rather than "%d damage".)
     //
-    // With no CastMsgB row it falls back to "You cast %s on %s." / "%s cast %s on you!" / "%s cast %s on %s!".
+    // With no CastMsgB row it falls back to "You cast %s on %s." / "%s cast %s on you." / "%s cast %s on %s.".
+    //
+    // The colour follows the spell's type, as stock picks it: a type-3 (helpful) spell
+    // prints in the palette's beneficial colour (bright blue, bright cyan on palettes 2 and 3), any other in
+    // bright red. A temple healer's scripted heal is type 3, so its lines are blue.
     //
     // There is no other damage announcement: "hits you for" occurs ZERO times in the stock string table.
     // The synthetic "<spell name> hits you for N damage!" line was ours, and it is what leaked the raw
@@ -1132,11 +1136,15 @@ public partial class CommandParser
     // #712's CastMsgB 2015 Line1, "You suffer in the desert heat... you need water, soon!".
     private async Task EmitCastSuccessMessagesAsync(GameSpell spell, int amount)
     {
+        bool helpful = spell.SpellType == 3;
+        string c = helpful ? GameColorPalettes.Resolve(_player.PaletteId).Get(GameColorRole.SpellBeneficial) : MudAnsi.BrightRed;
+        // The room line is one string for every onlooker, so it takes palette 0's colour.
+        string roomColour = helpful ? GameColorPalettes.Resolve(0).Get(GameColorRole.SpellBeneficial) : MudAnsi.BrightRed;
         // Line2 (the cross-target line) is unreachable here: a scripted cast has no separate caster —
         // in a no-target cast the caster player IS the target, so caster ==
         // target and the Line2 text is skipped, printing only the caster line and the room broadcast.
         string casterTemplate = "You cast %s on %s.";
-        string roomTemplate = "%s cast %s on %s!";
+        string roomTemplate = "%s cast %s on %s.";
 
         if (spell.CastMessageB > 0 && _world.Database.Messages.TryGetValue(spell.CastMessageB, out var message))
         {
@@ -1153,13 +1161,13 @@ public partial class CommandParser
 
         string casterLine = FormatCastSuccessCasterLine(spell, casterTemplate, targetName, amount);
         if (!string.IsNullOrWhiteSpace(casterLine))
-            await _client.SendLineAsync($"{MudAnsi.BrightRed}{casterLine}{MudAnsi.Reset}");
+            await _client.SendLineAsync($"{c}{casterLine}{MudAnsi.Reset}");
 
         string roomLine = FormatCastSuccessRoomLine(spell, roomTemplate, _player.Name, targetName, amount);
         if (!string.IsNullOrWhiteSpace(roomLine))
         {
             _world.BroadcastToRoom(_player.CurrentMapNumber, _player.CurrentRoomNumber,
-                $"{MudAnsi.BrightRed}{roomLine}{MudAnsi.Reset}", _client);
+                $"{roomColour}{roomLine}{MudAnsi.Reset}", _client);
         }
     }
 

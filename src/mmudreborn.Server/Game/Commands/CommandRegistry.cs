@@ -81,6 +81,7 @@ internal static class CommandRegistry
         E("aa", 2, "bash"),           // all-out attack alias
         E("smash", 2),
         E("punch", 1),                // the P path → punch (we accept p)
+        E("purg", 3, "punch"),        // stock's PU branch stays punch through PUR and PURG; only a whole PURGE leaves it
         E("kick", 2),
         E("jumpkick", 2),             // JU → jumpkick   (jk removed)
         E("guard", 2),
@@ -171,7 +172,7 @@ internal static class CommandRegistry
 
         // ── Admin / lifecycle ──
         E("sysop", 3),
-        E("purge", 3),                // PUR → purge (PU is punch)
+        E("purge", 5),                // typed in full only: PUR and PURG are punch in stock's command tree
         E("suicide", 4),
         E("reroll", 3),
         E("quit", 2),                 // QU → quit (Q alone is quiet; we keep quit-on-q via switch)

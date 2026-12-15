@@ -226,7 +226,11 @@ public partial class CommandParser
 
     private async Task HandleGiveToPlayerAsync(string givePhrase, Player targetPlayer)
     {
-        if (TryParseCurrency(givePhrase, out int amount, out _, out _, out long denominationMultiplier))
+        // A lone coin word with no amount is an item name when you carry one by that name (stock's GIVE reads a coin
+        // only with an amount): "give plat to bob" hands over the platinum greatsword. It always answered with the coin
+        // syntax line. With no such item, the syntax line stays.
+        if (TryParseCurrency(givePhrase, out int amount, out _, out _, out long denominationMultiplier)
+            && !(amount == -1 && TryResolveUniqueCarriedItem(givePhrase, includeEquipped: true, out _, out _)))
         {
             await GiveCurrencyToPlayerAsync(amount, denominationMultiplier, targetPlayer);
             return;
@@ -1179,7 +1183,14 @@ public partial class CommandParser
                     applicable = true;
                     if (args.Length < 3 || !int.TryParse(args[1], out var requiredAbilityId) || !int.TryParse(args[2], out var requiredAbilityValue))
                         return ScriptLineOutcome.Handled;
-                    if (GetCurrentAbilityValue(requiredAbilityId) < requiredAbilityValue)
+                    // `checkability <id> 0` is a presence test, as stock: the player must hold the ability at all. A
+                    // missing ability reads as 0 here, so `0 < 0` let everyone through, and a script that opens with
+                    // `checkability 186 0:text <already have it>` (the assassin's Perfect Stealth) told every player
+                    // they already had it. `giveability 186 0` stores the key at 0, so presence is the key itself.
+                    bool abilityFails = requiredAbilityValue <= 0
+                        ? !PlayerHoldsAbility(requiredAbilityId)
+                        : GetCurrentAbilityValue(requiredAbilityId) < requiredAbilityValue;
+                    if (abilityFails)
                         return await GateFailedAsync(args, 3, hasAlternativeMatch, clueKeywords, depth, useRoomCommandMessageSemantics);
                     break;
 
@@ -1402,11 +1413,19 @@ public partial class CommandParser
                                 ? GetGroupSpellRecipients()
                                 : new List<Player> { _player };
 
+                            int hpBefore = _player.CurrentHP;
                             foreach (var beneficiary in beneficiaries)
                             {
                                 ApplyBuffSpellIfDuration(castSpell, beneficiary);
                                 ApplyImmediateBeneficialEffects(castSpell, beneficiary);
                             }
+
+                            // Stock prints the spell's own cast message here, as for any cast: a
+                            // temple healer's BUY MINOR HEALING (cast 219) shows "The
+                            // healer casts minor healing on you!" in blue, and the room "The healer heals <you> of
+                            // N damage!". Silent, the purchase showed nothing but the coins going. A spell with no
+                            // message row gets stock's "You cast %s on %s." fallback.
+                            await EmitCastSuccessMessagesAsync(castSpell, Math.Max(0, _player.CurrentHP - hpBefore));
                             break;
                         }
 
@@ -2489,6 +2508,13 @@ public partial class CommandParser
             _ => _player.GetQuestAbilityValue(abilityId),
         };
     }
+
+    // Whether the player holds an ability at all, at any value (0 included): a stored quest ability, a nonzero
+    // intrinsic/derived value, or an active spell that grants it.
+    private bool PlayerHoldsAbility(int abilityId)
+        => _player.QuestAbilities.ContainsKey(abilityId)
+           || GetCurrentAbilityValue(abilityId) != 0
+           || PlayerHasActiveSpellAbility(abilityId);
 
     // True if any of the player's currently-active spells grants this ability, regardless of its
     // value. Quest ability aggregation (GetCurrentAbilityValue) sums stored magnitudes, so a rune
