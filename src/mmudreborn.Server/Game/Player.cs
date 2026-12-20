@@ -1022,6 +1022,10 @@ public class Player
     // logoff and server restarts.
     public int PlayedHalfMinutes { get; set; }
 
+    // INACTIVE log-off: the last command typed this session, and whether the board is closing it for that.
+    public DateTime LastInputUtc { get; set; }
+    public bool IdledOut { get; set; }
+
     // LOOK style: false = traditional equipment list, true = modern full-slot equipment list.
     public bool UseModernLookStyle { get; set; } = false;
 

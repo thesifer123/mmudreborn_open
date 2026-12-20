@@ -372,7 +372,7 @@ public partial class CommandParser
     // Bare metal name stock bakes into GIVE-currency lines ("gold", not the flavored "gold crowns").
     private static string CurrencyDenominationBareName(long denominationMultiplier) => denominationMultiplier switch
     {
-        CurrencyHelper.CopperPerRunic => "runic",
+        CurrencyHelper.CopperPerRunic => CurrencyHelper.TopCoinIsStock ? "runic" : CurrencyHelper.TopCoinMany,
         CurrencyHelper.CopperPerPlatinum => "platinum",
         CurrencyHelper.CopperPerGold => "gold",
         CurrencyHelper.CopperPerSilver => "silver",
@@ -1289,6 +1289,14 @@ public partial class CommandParser
                     applicable = true;
                     if (args.Length < 2 || !long.TryParse(args[1], out var experienceDelta))
                         return ScriptLineOutcome.Handled;
+                    // A script's experience passes the same level-ahead gate as a kill's: stock has one
+                    // add-experience routine for both.
+                    if (experienceDelta > 0 && _world.IsBlockedByLevelAheadCap(_player))
+                    {
+                        await _client.SendLineAsync(GameAnsi.Experience(
+                            "You have progressed too far without training to acquire anymore experience!", _player.PaletteId));
+                        break;
+                    }
                     _player.Experience = Math.Max(0, _player.Experience + experienceDelta);
                     break;
 

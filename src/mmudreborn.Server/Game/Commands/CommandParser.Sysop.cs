@@ -3282,7 +3282,7 @@ public partial class CommandParser
     // One-line explanation of every SYSOP CONFIGURE knob, shown by `SYSOP CONFIGURE HELP [setting]`.
     private static readonly (string Key, string Help)[] ConfigureHelpEntries =
     {
-        ("PVPLEVEL", "PvP level range. A player may only attack (or be attacked by) others within this many character levels. Larger = more open PvP."),
+        ("PVPLEVEL", "PvP level range. A player may only attack (or be attacked by) others within this many character levels. Larger = more open PvP. -1 = only in an arena in normal mode. As stock: nobody under level 4 fights or is attacked, and striking back or attacking a Fiend (210+ evil) is always allowed."),
         ("MAXSWINGS", "Most melee swings a player or monster takes in one combat round (" + WeaponSwingPreviewCalculator.MinConfigurableMaxSwings + "-" + WeaponSwingPreviewCalculator.MaxConfigurableMaxSwings + "). Default " + WeaponSwingPreviewCalculator.DefaultMaxSwingsPerRound + " (stock). `stat` and `stat all` project damage with the same cap. Monster rounds use the same cap."),
         ("DEATH", "Death HP threshold -- the HP a character bottoms out at when killed (how far below 0 before they die). Stock -10."),
         ("MONSTERXP", "Monster experience multiplier. Every monster XP award is multiplied by this. 1 = normal/stock, 10 = 10x leveling."),
@@ -3312,6 +3312,11 @@ public partial class CommandParser
         ("QUESTALLPARTY", "Main-quest party-drop convenience. OFF (stock): a main-quest item a monster DROPS on death (gleaming shard, elf-head, the severed heads, iron crown, obsidian talisman, red parchment, spectral webbing, locked wooden box) drops a SINGLE copy to the floor, so a party of N must kill the monster N times — one turn-in each. ON: one copy is placed in the inventory of EACH engaged player who is on that quest and hasn't yet passed the step that uses it (over-encumbrance falls to the floor); if no one in the fight needs it, the stock single floor drop happens instead. Only the curated main-quest ground-drop items are affected; normal loot is unchanged. (The other 'received when you kill' quest items — Eternal Fire, Storm Spirit, Heartstone, etc. — already deliver room-wide via the boss's death-spell and are unaffected.)"),
         ("STAFFGODGOSSIP", "Staff GOD notices -- non-stock. OFF (default): SYSOP GOD use is not recorded or announced. ON: every SYSOP GOD a staff member types is kept, and at the end of the daily cleanup each one not yet told is gossiped to everyone online as \"Sysop gossips: Sysop GOD Power Used: <who> - <command>\" (oldest first, at most 40, then a count of the rest). Notices survive a restart and are told once. Only GOD is announced; the rest of SYSOP stays quiet."),
         ("SELLWORN", "Selling worn gear. OFF (default, a QOL rule): SELL and APPRAISE only look at items in your pack, so gear you are wearing can't be sold — SELL says \"Remove <item> before trying to sell.\" ON (stock): SELL/APPRAISE also match worn gear, which counts toward 'Please be more specific' and can be sold straight off your body — except a cursed item you are wearing, which can't be sold unless you carry another copy (\"You may not sell that item!\")."),
+        ("COINSWP", "Daily cleanup coin sweep (stock MUGMMUD.MSG COINSWP): dropped coins of this type and every cheaper one are taken off every floor, visible and hidden, at each cleanup. NONE (default), COPPER, SILVER, GOLD or PLATINUM. A room's own placed coins stay."),
+        ("GCOINSW", "Whether the cleanup coin sweep includes gang house rooms (stock MUGMMUD.MSG GCOINSW). YES (default) or NO. Only matters when COINSWP is not NONE."),
+        ("EVILKEEP", "Evil points kept (0-100) on a reroll or a final death (stock MUGMMUD.MSG EVILKEEP): the account's next character starts with this percent of the old one's evil points, in place of the usual start. Evil only; good standing is not carried. 0 = off (default)."),
+        ("USRCURNM", "The top coin's name, plural (stock MUGMMUD.MSG USRCURNM), e.g. SYSOP CONFIGURE USRCURNM dragon crowns. Players see it wherever money is shown and may type its first word for the coin; \"runic\" still works. SYSOP CONFIGURE USRCURNM NONE puts back the stock \"runic coins\" (default)."),
+        ("INACTIVE", "Seconds without a command before a player is logged off with \"You have been inactive for too long.   Bye!\" (stock MUGMMUD.MSG INACTIVE), as a normal exit with no drop-carrier penalty. 60 or more; 0 = never (default)."),
     };
 
     private const string ConfigureEpForgivenessNote =
@@ -3421,6 +3426,11 @@ public partial class CommandParser
             await _client.SendLineAsync($"  DISCONNECTPENALTY: {GameWorld.DescribeDisconnectPenaltyLevel(_world.DisconnectPenaltyLevel)} (stock default HIGH; ours NONE) — cost {_world.DisconnectPenaltyMinHpPercent}-{_world.DisconnectPenaltyMaxHpPercent}% MaxHP + up to {_world.DisconnectPenaltyMaxItemsDropped} items");
             await _client.SendLineAsync($"  QOLFUNCTIONS: {(_world.QolFunctionsEnabled ? "ON" : "OFF")} (master switch for non-stock convenience commands — see SYSOP CONFIGURE QOL for per-command overrides)");
             await _client.SendLineAsync($"  BUGTRACKER: {(_world.BugTrackerEnabled ? "ON" : "OFF")} (player bug-report tooling; non-stock)");
+            await _client.SendLineAsync($"  COINSWP: {GameWorld.CleanupCoinSweepNames[_world.CleanupCoinSweep]} (the daily cleanup sweeps dropped coins of this type and lower)");
+            await _client.SendLineAsync($"  GCOINSW: {(_world.CleanupCoinSweepGangHouses ? "YES" : "NO")} (the cleanup coin sweep includes gang houses)");
+            await _client.SendLineAsync($"  EVILKEEP: {_world.RerollKeepEvilPercent}% (evil points the next character keeps after a reroll or final death)");
+            await _client.SendLineAsync($"  USRCURNM: {(CurrencyHelper.TopCoinIsStock ? "NONE (runic coins)" : CurrencyHelper.TopCoinMany)} (the top coin's name)");
+            await _client.SendLineAsync($"  INACTIVE: {(_world.InactiveSeconds == 0 ? "0 (never)" : $"{_world.InactiveSeconds} seconds")} (no command for this long logs a player off)");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE PVPLEVEL <levels>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE DEATH <minimum-hp>");
             await _client.SendLineAsync($"Syntax: SYSOP CONFIGURE MAXSWINGS <{WeaponSwingPreviewCalculator.MinConfigurableMaxSwings}-{WeaponSwingPreviewCalculator.MaxConfigurableMaxSwings}>");
@@ -3446,6 +3456,11 @@ public partial class CommandParser
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE QOLFUNCTIONS <on|off> (master switch for QOL commands)");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE QOL [getall|statall|abil|room|hall|setlook|home|webwho|qty|spells] <on|off|auto>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE BUGTRACKER <on|off>");
+            await _client.SendLineAsync("Syntax: SYSOP CONFIGURE COINSWP <none|copper|silver|gold|platinum>");
+            await _client.SendLineAsync("Syntax: SYSOP CONFIGURE GCOINSW <yes|no>");
+            await _client.SendLineAsync("Syntax: SYSOP CONFIGURE EVILKEEP <0-100>");
+            await _client.SendLineAsync("Syntax: SYSOP CONFIGURE USRCURNM <plural name|NONE>");
+            await _client.SendLineAsync("Syntax: SYSOP CONFIGURE INACTIVE <seconds>  (60 or more; 0 = never)");
             await _client.SendLineAsync("Type SYSOP CONFIGURE HELP [setting] for an explanation of each.");
             return;
         }
@@ -3559,6 +3574,106 @@ public partial class CommandParser
 
             _world.SetDeathLogEnabled(deathLogEnabled.Value);
             await _client.SendLineAsync($"DEATHLOG set to {(_world.DeathLogEnabled ? "ON" : "OFF")}.");
+            return;
+        }
+
+        if (setting is "coinswp" or "coinsweep")
+        {
+            if (tokens.Length == 1)
+            {
+                await _client.SendLineAsync($"COINSWP is currently {GameWorld.CleanupCoinSweepNames[_world.CleanupCoinSweep]}.");
+                return;
+            }
+
+            int coinLevel = Array.FindIndex(GameWorld.CleanupCoinSweepNames, n => n.Equals(tokens[1], StringComparison.OrdinalIgnoreCase));
+            if (coinLevel < 0)
+            {
+                await _client.SendLineAsync("Syntax: SYSOP CONFIGURE COINSWP <none|copper|silver|gold|platinum>  (default NONE)");
+                return;
+            }
+
+            _world.SetCleanupCoinSweep(coinLevel);
+            await _client.SendLineAsync(_world.CleanupCoinSweep == 0
+                ? "COINSWP set to NONE. The cleanup sweeps no coins."
+                : $"COINSWP set to {GameWorld.CleanupCoinSweepNames[_world.CleanupCoinSweep]}. The next cleanup sweeps dropped coins of this type and lower.");
+            return;
+        }
+
+        if (setting is "gcoinsw" or "gangcoinsweep")
+        {
+            if (tokens.Length == 1)
+            {
+                await _client.SendLineAsync($"GCOINSW is currently {(_world.CleanupCoinSweepGangHouses ? "YES" : "NO")}.");
+                return;
+            }
+
+            var gangSweepValue = tokens[1].ToLowerInvariant();
+            bool? gangSweep = gangSweepValue is "1" or "on" or "true" or "yes" ? true
+                            : gangSweepValue is "0" or "off" or "false" or "no" ? false
+                            : null;
+            if (gangSweep is null)
+            {
+                await _client.SendLineAsync("Syntax: SYSOP CONFIGURE GCOINSW <yes|no>  (default YES)");
+                return;
+            }
+
+            _world.SetCleanupCoinSweepGangHouses(gangSweep.Value);
+            await _client.SendLineAsync($"GCOINSW set to {(_world.CleanupCoinSweepGangHouses ? "YES" : "NO")}.");
+            return;
+        }
+
+        if (setting is "evilkeep" or "keepevil")
+        {
+            if (tokens.Length == 1)
+            {
+                await _client.SendLineAsync($"EVILKEEP is currently {_world.RerollKeepEvilPercent}%.");
+                return;
+            }
+
+            if (!int.TryParse(tokens[1], out var evilKeepPercent) || evilKeepPercent < 0 || evilKeepPercent > 100)
+            {
+                await _client.SendLineAsync("Syntax: SYSOP CONFIGURE EVILKEEP <0-100>");
+                return;
+            }
+
+            _world.SetRerollKeepEvilPercent(evilKeepPercent);
+            await _client.SendLineAsync($"EVILKEEP set to {_world.RerollKeepEvilPercent}%.");
+            return;
+        }
+
+        if (setting is "usrcurnm" or "topcoin" or "coinname")
+        {
+            if (tokens.Length == 1)
+            {
+                await _client.SendLineAsync(CurrencyHelper.TopCoinIsStock
+                    ? "USRCURNM is currently NONE (runic coins)."
+                    : $"USRCURNM is currently {CurrencyHelper.TopCoinMany}.");
+                return;
+            }
+
+            string coinName = string.Join(' ', tokens.Skip(1));
+            bool stockName = coinName.Equals("none", StringComparison.OrdinalIgnoreCase)
+                || coinName.Equals("off", StringComparison.OrdinalIgnoreCase)
+                || coinName.Equals("default", StringComparison.OrdinalIgnoreCase);
+            _world.SetTopCoinName(stockName ? null : coinName);
+            await _client.SendLineAsync(CurrencyHelper.TopCoinIsStock
+                ? "USRCURNM set to NONE (runic coins)."
+                : $"USRCURNM set to {CurrencyHelper.TopCoinMany} (one is a {CurrencyHelper.TopCoinOne}).");
+            return;
+        }
+
+        if (setting is "inactive" or "idle")
+        {
+            if (tokens.Length > 1)
+            {
+                if (!int.TryParse(tokens[1], out var idleSeconds) || idleSeconds < 0 || idleSeconds is > 0 and < 60)
+                {
+                    await _client.SendLineAsync("Syntax: SYSOP CONFIGURE INACTIVE <seconds>  (60 or more; 0 = never)");
+                    return;
+                }
+                _world.SetInactiveSeconds(idleSeconds);
+            }
+            await _client.SendLineAsync($"INACTIVE is {_world.InactiveSeconds} seconds{(_world.InactiveSeconds == 0 ? " (never)" : "")}.");
             return;
         }
 
@@ -3852,9 +3967,9 @@ public partial class CommandParser
                 return;
             }
 
-            if (!int.TryParse(tokens[1], out var levels) || levels < 0)
+            if (!int.TryParse(tokens[1], out var levels) || levels < -1)
             {
-                await _client.SendLineAsync("Syntax: SYSOP CONFIGURE PVPLEVEL <levels>");
+                await _client.SendLineAsync("Syntax: SYSOP CONFIGURE PVPLEVEL <levels>  (-1 = arena rooms only)");
                 return;
             }
 

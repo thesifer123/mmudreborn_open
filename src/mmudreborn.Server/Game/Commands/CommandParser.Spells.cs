@@ -2239,7 +2239,7 @@ public partial class CommandParser
             {
                 // CastMsgB templates already include "The %s" — pass the raw display name.
                 string midPlayerLine = FormatLegacyMessage(midDebuffMsg.Line2, attacker.DisplayName, spell.Name, _player.Name);
-                string midRoomLine = FormatLegacyMessage(midDebuffMsg.Line3, attacker.DisplayName, spell.Name, _player.Name);
+                string midRoomLine = FormatMonsterControlRoomLine(spell, midDebuffMsg.Line3, attacker.DisplayName, _player.Name);
                 if (!string.IsNullOrWhiteSpace(midPlayerLine))
                     await SendCombatMessagesToCurrentPlayerAsync([GameAnsi.SpellHostile(midPlayerLine)]);
                 if (!string.IsNullOrWhiteSpace(midRoomLine))
@@ -2428,7 +2428,7 @@ public partial class CommandParser
             {
                 // CastMsgB templates already include "The %s" — pass the raw display name.
                 string playerLine = FormatLegacyMessage(debuffMsg.Line2, attacker.DisplayName, spell.Name, target.Name);
-                string roomLine = FormatLegacyMessage(debuffMsg.Line3, attacker.DisplayName, spell.Name, target.Name);
+                string roomLine = FormatMonsterControlRoomLine(spell, debuffMsg.Line3, attacker.DisplayName, target.Name);
                 if (!string.IsNullOrWhiteSpace(playerLine))
                     playerMessages.Add(GameAnsi.SpellHostile(playerLine));
                 if (!string.IsNullOrWhiteSpace(roomLine))
@@ -3039,6 +3039,14 @@ public partial class CommandParser
         int resist = (spell.SpellType < 3 && elementAbility != 0) ? resistLookup(elementAbility) : 0;
         return SpellResistanceMath.ApplyElementalDamage(spell.SpellType, spell.AttType, amount, resist);
     }
+
+    // A monster's control spell in the flavour form (message style bit 0) has one slot in its third line, the
+    // victim ("%s is snared and held fast!"), as the damage spells' third line does. Filling it with the caster
+    // told the room "Bone Naga is snared and held fast!". The other form keeps caster, spell, victim.
+    internal static string FormatMonsterControlRoomLine(GameSpell spell, string line, string casterName, string victimName)
+        => SpellMessageOmitsNames(spell)
+            ? FormatLegacyMessage(line, victimName)
+            : FormatLegacyMessage(line, casterName, spell.Name, victimName);
 
     private static string FormatLegacyMessage(string template, params object[] args)
     {

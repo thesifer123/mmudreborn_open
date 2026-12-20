@@ -402,12 +402,15 @@ public partial class CommandParser
             return false;
         }
 
-        bool alreadyMutualCombat = _player.PlayerCombatTarget == target || target.PlayerCombatTarget == _player;
+        // Stock's order for a player attack or spell: an arena in normal mode skips the level check and
+        // everything about evil points. Elsewhere the PvP level check comes first.
+        if (_world.IsArenaDeathExempt(_player.CurrentMapNumber, _player.CurrentRoomNumber))
+            return true;
+
         bool isRetaliation = HasActivePvpRetaliationAgainst(target);
-        int levelDifference = Math.Abs(_player.Level - target.Level);
-        if (!alreadyMutualCombat && !isRetaliation && levelDifference > _world.PvpLevelRange)
+        if (!PassesPvpLevelCheck(target))
         {
-            failureMessage = $"You may only attack players within {_world.PvpLevelRange} levels of you.";
+            failureMessage = UnbalancedPvpMessage;
             return false;
         }
 
@@ -429,6 +432,25 @@ public partial class CommandParser
 
         return true;
     }
+
+    internal const string UnbalancedPvpMessage = "Such an attack would result in a very unbalanced combat round.";
+    internal const int PvpMinimumLevel = 4;
+    internal const int PvpFiendEvilPoints = 210;
+
+    // Stock's PvP level check, one routine for attacks, spells and ROB. A range of -1 refuses everyone; under
+    // level 4 neither side may fight; striking back is always allowed, and so is attacking a Fiend (210+ evil);
+    // otherwise the level gap must be within the range.
+    internal static bool PvpLevelCheckAllows(int attackerLevel, int victimLevel, float victimEvilPoints, bool victimStruckFirst, int range)
+    {
+        if (range < 0 || attackerLevel < PvpMinimumLevel || victimLevel < PvpMinimumLevel)
+            return false;
+        if (victimStruckFirst || (int)victimEvilPoints >= PvpFiendEvilPoints)
+            return true;
+        return Math.Abs(attackerLevel - victimLevel) <= range;
+    }
+
+    private bool PassesPvpLevelCheck(Player victim)
+        => PvpLevelCheckAllows(_player.Level, victim.Level, victim.EvilPoints, HasActivePvpRetaliationAgainst(victim), _world.PvpLevelRange);
 
     private bool CanAttackMonster(MonsterInstance monster, out string failureMessage)
     {
@@ -2635,7 +2657,7 @@ public partial class CommandParser
         var roomMessages = new List<string>();
         if (result.RunicDropped > 0)
         {
-            roomMessages.Add(FormatMonsterCurrencyDropMessage(result.RunicDropped, "runic"));
+            roomMessages.Add(FormatMonsterCurrencyDropMessage(result.RunicDropped, CurrencyHelper.TopCoinBare(result.RunicDropped)));
         }
         if (result.PlatinumDropped > 0)
         {
@@ -3115,7 +3137,9 @@ public partial class CommandParser
         // Save pending reroll state keyed to the BBS account. The old given name is preserved so the new
         // character's name field is pre-filled with it (still editable) on the create screen.
         // The tester-sysop role is carried like the sysop flag, so a tester who rerolls keeps their tools.
-        _world.PlayerRepo.SavePendingReroll(bbsUserId, playerName, keptExperience, preservedIsSysop, preservedToptenDisabled, preservedSuicideRerollPassword, _player.IsTesterSysop);
+        // EVILKEEP's share of the evil points goes with it.
+        _world.PlayerRepo.SavePendingReroll(bbsUserId, playerName, keptExperience, preservedIsSysop, preservedToptenDisabled, preservedSuicideRerollPassword, _player.IsTesterSysop,
+            keptEvilPoints: GameWorld.KeptEvilPoints(_player.EvilPoints, _world.RerollKeepEvilPercent));
 
         // A rerolling gang leader dissolves the gang entirely; a rerolling member just drops out of it.
         if (_world.DisbandGangIfLeader(_player) == null && !string.IsNullOrWhiteSpace(_player.Gang))
@@ -3440,6 +3464,7 @@ public partial class CommandParser
         if (_world.DisbandGangIfLeader(_player) == null && !string.IsNullOrWhiteSpace(_player.Gang))
             _world.PlayerRepo.RemovePlayerFromGang(playerName, _player.Gang);
 
+        _world.SaveEvilCarryOnFinalDeath(_player);   // EVILKEEP
         _world.PlayerRepo.DeletePlayer(playerName);
         _world.RemovePlayer(_player, save: false);
         _client.Player = null;

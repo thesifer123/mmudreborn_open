@@ -441,7 +441,7 @@ public class InMemoryPlayerRepository : IPlayerRepository
         _groundCurrency.Clear();
     }
 
-    public void SavePendingReroll(string bbsUserName, string preservedName, long keptExperience, bool isSysop, bool toptenDisabled, string suicideRerollPassword, bool isTesterSysop = false)
+    public void SavePendingReroll(string bbsUserName, string preservedName, long keptExperience, bool isSysop, bool toptenDisabled, string suicideRerollPassword, bool isTesterSysop = false, int keptEvilPoints = 0)
     {
         bbsUserName = Player.NormalizeNamePart(bbsUserName);
         _pendingRerolls[bbsUserName] = new PendingRerollRecord
@@ -453,6 +453,7 @@ public class InMemoryPlayerRepository : IPlayerRepository
             PreservedTesterSysop = isTesterSysop,
             PreservedToptenDisabled = toptenDisabled,
             PreservedSuicideRerollPassword = suicideRerollPassword ?? "",
+            PreservedEvilPoints = keptEvilPoints,
             CreatedAt = DateTime.UtcNow.ToString("O"),
         };
     }

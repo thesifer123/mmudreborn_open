@@ -272,6 +272,8 @@ public sealed partial class PostgresBootstrapper
             cmd.ExecuteNonQuery();
         using (var cmd = new NpgsqlCommand("ALTER TABLE PendingRerolls ADD COLUMN IF NOT EXISTS PreservedTesterSysop INTEGER NOT NULL DEFAULT 0", conn))
             cmd.ExecuteNonQuery();
+        using (var cmd = new NpgsqlCommand("ALTER TABLE PendingRerolls ADD COLUMN IF NOT EXISTS PreservedEvilPoints INTEGER NOT NULL DEFAULT 0", conn))
+            cmd.ExecuteNonQuery();
 
         // Staff GOD notices, gossiped at the daily cleanup (Game/StaffAudit.cs).
         using (var cmd = new NpgsqlCommand(@"

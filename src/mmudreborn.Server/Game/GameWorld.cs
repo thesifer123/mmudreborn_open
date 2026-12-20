@@ -392,7 +392,7 @@ public partial class GameWorld : IBbsDoorContext
         {
             var parts = new List<string>();
 
-            if (Runic > 0) parts.Add($"{Runic} runic {(Runic == 1 ? "coin" : "coins")}");
+            if (Runic > 0) parts.Add($"{Runic} {CurrencyHelper.TopCoin(Runic)}");
             if (Platinum > 0) parts.Add($"{Platinum} platinum {(Platinum == 1 ? "piece" : "pieces")}");
             if (Gold > 0) parts.Add($"{Gold} gold {(Gold == 1 ? "crown" : "crowns")}");
             if (Silver > 0) parts.Add($"{Silver} silver {(Silver == 1 ? "noble" : "nobles")}");
@@ -434,6 +434,7 @@ public partial class GameWorld : IBbsDoorContext
     public int DeathSetting { get; private set; }
     public int MonsterExperienceRate { get; private set; }
     public int RerollKeepExperiencePercent { get; private set; }
+    public int RerollKeepEvilPercent { get; private set; }   // EVILKEEP; 0 = off
     // "Monster Generation Rate" (configure GENRATE, in seconds): how often the
     // background spawn driver runs. This is a board-configurable value loaded from the
     // server config at boot — stock ships NO canonical default, so there is no single "stock" number;
@@ -685,13 +686,14 @@ public partial class GameWorld : IBbsDoorContext
             .ToDictionary(
                 group => group.Key,
                 group => group.Select(room => (room.MapNumber, room.RoomNumber)).ToHashSet());
-        PvpLevelRange = Math.Max(0, PlayerRepo.GetServerSettingInt("PvpLevelRange", 9));
+        PvpLevelRange = Math.Max(-1, PlayerRepo.GetServerSettingInt("PvpLevelRange", 9));   // -1 = arena rooms only
         DeathSetting = Player.NormalizeDeathHP(PlayerRepo.GetServerSettingInt("DeathSetting", Player.DefaultDeathHP));
         Player.ConfigureDeathHP(DeathSetting);
         WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound =
             PlayerRepo.GetServerSettingInt("MaxSwings", WeaponSwingPreviewCalculator.DefaultMaxSwingsPerRound);
         MonsterExperienceRate = Math.Max(1, PlayerRepo.GetServerSettingInt("MonsterExperienceRate", 1));
         RerollKeepExperiencePercent = Math.Clamp(PlayerRepo.GetServerSettingInt("RerollKeepExperiencePercent", 0), 0, 100);
+        RerollKeepEvilPercent = Math.Clamp(PlayerRepo.GetServerSettingInt("RerollKeepEvilPercent", 0), 0, 100);
         MonsterGenerationRateSeconds = Math.Clamp(PlayerRepo.GetServerSettingInt("MonsterGenRateSeconds", 5), 1, 3600);
         LairRegenDefaultMinutes = Math.Clamp(PlayerRepo.GetServerSettingInt("LairRegenMinutes", 5), 0, 1440);
         ActiveLairSpawnRoomRadius = Math.Clamp(PlayerRepo.GetServerSettingInt("SpawnBubbleRadius", 10), 1, 60);
@@ -715,6 +717,9 @@ public partial class GameWorld : IBbsDoorContext
         LoadDisconnectPenaltySettings();
         LoadDeathLogSetting();
         LoadStaffGodGossipSetting();
+        LoadCleanupCoinSweepSettings();
+        CurrencyHelper.SetTopCoinName(PlayerRepo.GetServerSettingText("USRCURNM", ""));
+        LoadInactiveSetting();
         string cleanupTimeSetting = PlayerRepo.GetServerSettingText("CleanupTime", "04:00");
         if (TimeOnly.TryParse(cleanupTimeSetting, out var parsedCleanupTime))
             DailyCleanupTime = parsedCleanupTime;
@@ -983,6 +988,7 @@ public partial class GameWorld : IBbsDoorContext
 
     public void AddPlayer(Player player)
     {
+        player.LastInputUtc = DateTime.UtcNow;   // the INACTIVE clock starts at entry
         // Recompute derived stats and clamp CurrentHP/Mana to their maxima on login so a
         // character whose stored HP drifted above MaxHP (e.g. a sysop race/class swap while
         // offline) is corrected on relog instead of showing "161/153". MaxHP itself is NOT
@@ -2171,7 +2177,7 @@ public partial class GameWorld : IBbsDoorContext
         // punished for a drop that never happened. IBbsConnection.DisconnectedByHost is the transport
         // telling us which it was — and note a genuine reconnect after a real drop still counts as carrier
         // loss, because it is the stale socket, not the board, that failed.
-        AnnounceDisconnectAndRemove(player, player.Client, carrierLost: !connection.DisconnectedByHost);
+        AnnounceDisconnectAndRemove(player, player.Client, carrierLost: !connection.DisconnectedByHost && !player.IdledOut);   // an INACTIVE log-off is a normal exit
     }
 
     // The door owns the account→character link (Players.BbsUserId). The host's ;users / ;account listings
@@ -2502,8 +2508,15 @@ public partial class GameWorld : IBbsDoorContext
 
     public void SetPvpLevelRange(int levels)
     {
-        PvpLevelRange = Math.Max(0, levels);
+        PvpLevelRange = Math.Max(-1, levels);   // -1 = arena rooms only
         PlayerRepo.SetServerSettingInt("PvpLevelRange", PvpLevelRange);
+    }
+
+    // Stock MUGMMUD.MSG USRCURNM: the top coin's name (plural, e.g. "dragon crowns"). Empty = stock's "runic coins".
+    public void SetTopCoinName(string? plural)
+    {
+        CurrencyHelper.SetTopCoinName(plural);
+        PlayerRepo.SetServerSettingText("USRCURNM", CurrencyHelper.TopCoinIsStock ? "" : CurrencyHelper.TopCoinMany);
     }
 
     // Most swings a player takes per combat round (SYSOP CONFIGURE MAXSWINGS). The value lives on
@@ -2544,6 +2557,28 @@ public partial class GameWorld : IBbsDoorContext
     {
         RerollKeepExperiencePercent = Math.Clamp(percent, 0, 100);
         PlayerRepo.SetServerSettingInt("RerollKeepExperiencePercent", RerollKeepExperiencePercent);
+    }
+
+    // Stock MUGMMUD.MSG EVILKEEP: on a reroll or a final death the account's next character starts with this percent
+    // of the old one's evil points, in place of the usual start. Evil only: good standing is not carried.
+    public void SetRerollKeepEvilPercent(int percent)
+    {
+        RerollKeepEvilPercent = Math.Clamp(percent, 0, 100);
+        PlayerRepo.SetServerSettingInt("RerollKeepEvilPercent", RerollKeepEvilPercent);
+    }
+
+    public static int KeptEvilPoints(float evilPoints, int percent)
+        => percent > 0 && evilPoints > 0 ? (int)Math.Round(evilPoints) * Math.Min(percent, 100) / 100 : 0;
+
+    // A final death saves no pending reroll, so EVILKEEP's share rides on one with no experience, no pre-filled
+    // name and none of the old character's flags. Nothing is saved when there is nothing to keep.
+    internal void SaveEvilCarryOnFinalDeath(Player player)
+    {
+        int keptEvil = KeptEvilPoints(player.EvilPoints, RerollKeepEvilPercent);
+        if (keptEvil <= 0 || string.IsNullOrWhiteSpace(player.BbsUserId))
+            return;
+        PlayerRepo.SavePendingReroll(player.BbsUserId, preservedName: "", keptExperience: 0, isSysop: false,
+            toptenDisabled: false, suicideRerollPassword: "", isTesterSysop: false, keptEvilPoints: keptEvil);
     }
 
     public void SetLevelAheadCap(int levelsAhead)

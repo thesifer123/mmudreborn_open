@@ -1754,14 +1754,14 @@ public class PlayerRepository : IPlayerRepository
         cmd.ExecuteNonQuery();
     }
 
-    public void SavePendingReroll(string bbsUserName, string preservedName, long keptExperience, bool isSysop, bool toptenDisabled, string suicideRerollPassword, bool isTesterSysop = false)
+    public void SavePendingReroll(string bbsUserName, string preservedName, long keptExperience, bool isSysop, bool toptenDisabled, string suicideRerollPassword, bool isTesterSysop = false, int keptEvilPoints = 0)
     {
         bbsUserName = Player.NormalizeNamePart(bbsUserName);
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
-            INSERT INTO PendingRerolls (BbsUserName, PreservedName, KeptExperience, PreservedIsSysop, PreservedToptenDisabled, PreservedSuicidePassword, PreservedTesterSysop, CreatedAt)
-            VALUES (@name, @prevname, @xp, @issysop, @topten, @suicidepassword, @tester, CURRENT_TIMESTAMP::TEXT)
+            INSERT INTO PendingRerolls (BbsUserName, PreservedName, KeptExperience, PreservedIsSysop, PreservedToptenDisabled, PreservedSuicidePassword, PreservedTesterSysop, PreservedEvilPoints, CreatedAt)
+            VALUES (@name, @prevname, @xp, @issysop, @topten, @suicidepassword, @tester, @evil, CURRENT_TIMESTAMP::TEXT)
             ON CONFLICT (BbsUserName) DO UPDATE SET
                 PreservedName = EXCLUDED.PreservedName,
                 KeptExperience = EXCLUDED.KeptExperience,
@@ -1769,6 +1769,7 @@ public class PlayerRepository : IPlayerRepository
                 PreservedToptenDisabled = EXCLUDED.PreservedToptenDisabled,
                 PreservedSuicidePassword = EXCLUDED.PreservedSuicidePassword,
                 PreservedTesterSysop = EXCLUDED.PreservedTesterSysop,
+                PreservedEvilPoints = EXCLUDED.PreservedEvilPoints,
                 CreatedAt = EXCLUDED.CreatedAt";
         cmd.Parameters.Add("@name", NpgsqlDbType.Citext).Value = bbsUserName;
         cmd.Parameters.Add("@prevname", NpgsqlDbType.Citext).Value = preservedName ?? "";
@@ -1777,6 +1778,7 @@ public class PlayerRepository : IPlayerRepository
         cmd.Parameters.AddWithValue("@topten", toptenDisabled ? 1 : 0);
         cmd.Parameters.AddWithValue("@suicidepassword", suicideRerollPassword ?? "");
         cmd.Parameters.AddWithValue("@tester", isTesterSysop ? 1 : 0);
+        cmd.Parameters.AddWithValue("@evil", Math.Max(0, keptEvilPoints));
         cmd.ExecuteNonQuery();
     }
 
@@ -1786,7 +1788,7 @@ public class PlayerRepository : IPlayerRepository
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
-            SELECT BbsUserName, PreservedName, KeptExperience, PreservedIsSysop, PreservedToptenDisabled, PreservedSuicidePassword, CreatedAt, PreservedTesterSysop
+            SELECT BbsUserName, PreservedName, KeptExperience, PreservedIsSysop, PreservedToptenDisabled, PreservedSuicidePassword, CreatedAt, PreservedTesterSysop, PreservedEvilPoints
             FROM PendingRerolls
             WHERE BbsUserName = @name";
         cmd.Parameters.Add("@name", NpgsqlDbType.Citext).Value = bbsUserName;
@@ -1804,6 +1806,7 @@ public class PlayerRepository : IPlayerRepository
             PreservedSuicideRerollPassword = reader.GetString(5),
             CreatedAt = reader.GetString(6),
             PreservedTesterSysop = reader.GetInt32(7) != 0,
+            PreservedEvilPoints = reader.GetInt32(8),
         };
     }
 
