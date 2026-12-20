@@ -113,13 +113,13 @@ public partial class CommandParser
             return;
         }
 
-        // Gate 4: the room must be neither PROTECTED (attribute bit 0) nor a combat ARENA while arena
-        // combat mode is on. Stock writes this as one condition —
-        //   `not protected && (room type != 5 || arena mode off)`
-        // guarding the rob, with the guilt line on the else — so an arena is rob-proof exactly when the
-        // arena option is enabled (the same one that makes an arena evil-point-free for casts).
+        // Gate 4: the room must be neither PROTECTED (attribute bit 0) nor a combat ARENA while the
+        // arena option is on. Stock writes this as one condition —
+        //   `not protected && (room type != 5 || arena option off)`
+        // guarding the rob, with the guilt line on the else. That option is NORMAL mode (SYSOP ARENA NORMAL
+        // sets it), the same one that makes an arena evil-point-free, so an arena is rob-proof in normal mode.
         var room = _world.GetRoom(_player.CurrentMapNumber, _player.CurrentRoomNumber);
-        bool arenaBlocksRob = room?.RoomType == ArenaRoomType && _world.ArenaCombatMode;
+        bool arenaBlocksRob = room?.RoomType == ArenaRoomType && !_world.ArenaCombatMode;
         if (room?.IsProtected == true || arenaBlocksRob)
         {
             await _client.SendLineAsync("You are overcome with a feeling of guilt and return your hands to your own pockets");
