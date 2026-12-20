@@ -478,6 +478,8 @@ public class Player
     public Dictionary<string, long> EquipmentInstanceIds { get; set; } = [];
     // Saved item charges / light time (Players.ItemState JSON), applied at world entry (PlayerItemStatePersistence).
     [JsonIgnore] public string ItemState { get; set; } = "";
+    /// <summary>The board account's keys (BbsUserAccount.Keys), copied in at realm entry and by SYSOP KEYS; not saved.</summary>
+    [JsonIgnore] public string AccountKeys { get; set; } = "";
     public Dictionary<int, long> BankBalances { get; set; } = [];
 
     // Combat state
