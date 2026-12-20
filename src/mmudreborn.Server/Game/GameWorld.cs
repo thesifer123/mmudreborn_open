@@ -719,6 +719,7 @@ public partial class GameWorld : IBbsDoorContext
         LoadStaffGodGossipSetting();
         LoadCleanupCoinSweepSettings();
         CurrencyHelper.SetTopCoinName(PlayerRepo.GetServerSettingText("USRCURNM", ""));
+        LoadInactiveSetting();
         string cleanupTimeSetting = PlayerRepo.GetServerSettingText("CleanupTime", "04:00");
         if (TimeOnly.TryParse(cleanupTimeSetting, out var parsedCleanupTime))
             DailyCleanupTime = parsedCleanupTime;
@@ -987,6 +988,7 @@ public partial class GameWorld : IBbsDoorContext
 
     public void AddPlayer(Player player)
     {
+        player.LastInputUtc = DateTime.UtcNow;   // the INACTIVE clock starts at entry
         // Recompute derived stats and clamp CurrentHP/Mana to their maxima on login so a
         // character whose stored HP drifted above MaxHP (e.g. a sysop race/class swap while
         // offline) is corrected on relog instead of showing "161/153". MaxHP itself is NOT
@@ -2175,7 +2177,7 @@ public partial class GameWorld : IBbsDoorContext
         // punished for a drop that never happened. IBbsConnection.DisconnectedByHost is the transport
         // telling us which it was — and note a genuine reconnect after a real drop still counts as carrier
         // loss, because it is the stale socket, not the board, that failed.
-        AnnounceDisconnectAndRemove(player, player.Client, carrierLost: !connection.DisconnectedByHost);
+        AnnounceDisconnectAndRemove(player, player.Client, carrierLost: !connection.DisconnectedByHost && !player.IdledOut);   // an INACTIVE log-off is a normal exit
     }
 
     // The door owns the account→character link (Players.BbsUserId). The host's ;users / ;account listings

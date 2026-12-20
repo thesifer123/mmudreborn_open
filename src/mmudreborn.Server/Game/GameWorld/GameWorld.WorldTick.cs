@@ -352,6 +352,9 @@ public partial class GameWorld
             // Lifetime play time (PROFILE "Life for this CHAR"): one half-minute per slow pass.
             player.PlayedHalfMinutes++;
 
+            if (LogOffIfIdle(player, now))   // INACTIVE
+                continue;
+
             ProcessEvilPointForgiveness(player, now);
 
             // Poison ticks once per 30s slow pass (not the

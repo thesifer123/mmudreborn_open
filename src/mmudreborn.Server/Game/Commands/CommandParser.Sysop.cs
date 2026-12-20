@@ -3316,6 +3316,7 @@ public partial class CommandParser
         ("GCOINSW", "Whether the cleanup coin sweep includes gang house rooms (stock MUGMMUD.MSG GCOINSW). YES (default) or NO. Only matters when COINSWP is not NONE."),
         ("EVILKEEP", "Evil points kept (0-100) on a reroll or a final death (stock MUGMMUD.MSG EVILKEEP): the account's next character starts with this percent of the old one's evil points, in place of the usual start. Evil only; good standing is not carried. 0 = off (default)."),
         ("USRCURNM", "The top coin's name, plural (stock MUGMMUD.MSG USRCURNM), e.g. SYSOP CONFIGURE USRCURNM dragon crowns. Players see it wherever money is shown and may type its first word for the coin; \"runic\" still works. SYSOP CONFIGURE USRCURNM NONE puts back the stock \"runic coins\" (default)."),
+        ("INACTIVE", "Seconds without a command before a player is logged off with \"You have been inactive for too long.   Bye!\" (stock MUGMMUD.MSG INACTIVE), as a normal exit with no drop-carrier penalty. 60 or more; 0 = never (default)."),
     };
 
     private const string ConfigureEpForgivenessNote =
@@ -3429,6 +3430,7 @@ public partial class CommandParser
             await _client.SendLineAsync($"  GCOINSW: {(_world.CleanupCoinSweepGangHouses ? "YES" : "NO")} (the cleanup coin sweep includes gang houses)");
             await _client.SendLineAsync($"  EVILKEEP: {_world.RerollKeepEvilPercent}% (evil points the next character keeps after a reroll or final death)");
             await _client.SendLineAsync($"  USRCURNM: {(CurrencyHelper.TopCoinIsStock ? "NONE (runic coins)" : CurrencyHelper.TopCoinMany)} (the top coin's name)");
+            await _client.SendLineAsync($"  INACTIVE: {(_world.InactiveSeconds == 0 ? "0 (never)" : $"{_world.InactiveSeconds} seconds")} (no command for this long logs a player off)");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE PVPLEVEL <levels>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE DEATH <minimum-hp>");
             await _client.SendLineAsync($"Syntax: SYSOP CONFIGURE MAXSWINGS <{WeaponSwingPreviewCalculator.MinConfigurableMaxSwings}-{WeaponSwingPreviewCalculator.MaxConfigurableMaxSwings}>");
@@ -3458,6 +3460,7 @@ public partial class CommandParser
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE GCOINSW <yes|no>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE EVILKEEP <0-100>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE USRCURNM <plural name|NONE>");
+            await _client.SendLineAsync("Syntax: SYSOP CONFIGURE INACTIVE <seconds>  (60 or more; 0 = never)");
             await _client.SendLineAsync("Type SYSOP CONFIGURE HELP [setting] for an explanation of each.");
             return;
         }
@@ -3656,6 +3659,21 @@ public partial class CommandParser
             await _client.SendLineAsync(CurrencyHelper.TopCoinIsStock
                 ? "USRCURNM set to NONE (runic coins)."
                 : $"USRCURNM set to {CurrencyHelper.TopCoinMany} (one is a {CurrencyHelper.TopCoinOne}).");
+            return;
+        }
+
+        if (setting is "inactive" or "idle")
+        {
+            if (tokens.Length > 1)
+            {
+                if (!int.TryParse(tokens[1], out var idleSeconds) || idleSeconds < 0 || idleSeconds is > 0 and < 60)
+                {
+                    await _client.SendLineAsync("Syntax: SYSOP CONFIGURE INACTIVE <seconds>  (60 or more; 0 = never)");
+                    return;
+                }
+                _world.SetInactiveSeconds(idleSeconds);
+            }
+            await _client.SendLineAsync($"INACTIVE is {_world.InactiveSeconds} seconds{(_world.InactiveSeconds == 0 ? " (never)" : "")}.");
             return;
         }
 

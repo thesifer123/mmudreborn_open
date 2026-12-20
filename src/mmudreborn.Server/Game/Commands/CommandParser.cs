@@ -344,6 +344,7 @@ public partial class CommandParser
 
     public async Task<bool> ProcessCommand(string input)
     {
+        _player.LastInputUtc = DateTime.UtcNow;   // the INACTIVE clock
         if (_pendingBugReportDraft != null)
         {
             await HandlePendingBugReportAsync(input ?? string.Empty);
