@@ -715,6 +715,7 @@ public partial class GameWorld : IBbsDoorContext
         LoadDisconnectPenaltySettings();
         LoadDeathLogSetting();
         LoadStaffGodGossipSetting();
+        LoadCleanupCoinSweepSettings();
         string cleanupTimeSetting = PlayerRepo.GetServerSettingText("CleanupTime", "04:00");
         if (TimeOnly.TryParse(cleanupTimeSetting, out var parsedCleanupTime))
             DailyCleanupTime = parsedCleanupTime;

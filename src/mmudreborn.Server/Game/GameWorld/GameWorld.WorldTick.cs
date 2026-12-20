@@ -2552,6 +2552,7 @@ public partial class GameWorld
             SendToPlayer(player.Name, $"{MudAnsi.BrightYellow}Daily maintenance is starting...{MudAnsi.Reset}");
 
         int recharged = RechargeOnlinePlayerItems();
+        long sweptCoins = SweepCleanupCoins();   // COINSWP / GCOINSW, before the night's coins are hidden
         var (deletedGround, hiddenGround) = ProcessCleanupGroundItems();
         // AFTER the Del@Maint sweep, so a placed item the sweep just deleted is put straight back — the
         // order a stock board got for free by running cleanup and the game re-init at the same nightly
@@ -2561,7 +2562,8 @@ public partial class GameWorld
         // Stock's nightly cleanup saves every buffer at once, so every monster's dirty byte is cleared.
         ClearAllMonsterDirtyFlags();
 
-        Console.WriteLine($"Cleanup complete: {recharged} items recharged, {deletedGround} ground items deleted, {hiddenGround} hidden, {restoredPlaced} placed items restored.");
+        string coinSweepNote = CleanupCoinSweep > 0 ? $" {sweptCoins} coins swept ({CleanupCoinSweepNames[CleanupCoinSweep]} and lower)." : "";
+        Console.WriteLine($"Cleanup complete: {recharged} items recharged, {deletedGround} ground items deleted, {hiddenGround} hidden, {restoredPlaced} placed items restored.{coinSweepNote}");
         foreach (var player in GetAllOnlinePlayers())
             SendToPlayer(player.Name, $"{MudAnsi.BrightYellow}Daily maintenance complete.{MudAnsi.Reset}");
         AnnounceStaffAudit();   // staff GOD notices since the last cleanup, gossiped as the Sysop

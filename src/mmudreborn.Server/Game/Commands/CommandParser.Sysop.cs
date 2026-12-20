@@ -3312,6 +3312,8 @@ public partial class CommandParser
         ("QUESTALLPARTY", "Main-quest party-drop convenience. OFF (stock): a main-quest item a monster DROPS on death (gleaming shard, elf-head, the severed heads, iron crown, obsidian talisman, red parchment, spectral webbing, locked wooden box) drops a SINGLE copy to the floor, so a party of N must kill the monster N times — one turn-in each. ON: one copy is placed in the inventory of EACH engaged player who is on that quest and hasn't yet passed the step that uses it (over-encumbrance falls to the floor); if no one in the fight needs it, the stock single floor drop happens instead. Only the curated main-quest ground-drop items are affected; normal loot is unchanged. (The other 'received when you kill' quest items — Eternal Fire, Storm Spirit, Heartstone, etc. — already deliver room-wide via the boss's death-spell and are unaffected.)"),
         ("STAFFGODGOSSIP", "Staff GOD notices -- non-stock. OFF (default): SYSOP GOD use is not recorded or announced. ON: every SYSOP GOD a staff member types is kept, and at the end of the daily cleanup each one not yet told is gossiped to everyone online as \"Sysop gossips: Sysop GOD Power Used: <who> - <command>\" (oldest first, at most 40, then a count of the rest). Notices survive a restart and are told once. Only GOD is announced; the rest of SYSOP stays quiet."),
         ("SELLWORN", "Selling worn gear. OFF (default, a QOL rule): SELL and APPRAISE only look at items in your pack, so gear you are wearing can't be sold — SELL says \"Remove <item> before trying to sell.\" ON (stock): SELL/APPRAISE also match worn gear, which counts toward 'Please be more specific' and can be sold straight off your body — except a cursed item you are wearing, which can't be sold unless you carry another copy (\"You may not sell that item!\")."),
+        ("COINSWP", "Daily cleanup coin sweep (stock MUGMMUD.MSG COINSWP): dropped coins of this type and every cheaper one are taken off every floor, visible and hidden, at each cleanup. NONE (default), COPPER, SILVER, GOLD or PLATINUM. A room's own placed coins stay."),
+        ("GCOINSW", "Whether the cleanup coin sweep includes gang house rooms (stock MUGMMUD.MSG GCOINSW). YES (default) or NO. Only matters when COINSWP is not NONE."),
     };
 
     private const string ConfigureEpForgivenessNote =
@@ -3421,6 +3423,8 @@ public partial class CommandParser
             await _client.SendLineAsync($"  DISCONNECTPENALTY: {GameWorld.DescribeDisconnectPenaltyLevel(_world.DisconnectPenaltyLevel)} (stock default HIGH; ours NONE) — cost {_world.DisconnectPenaltyMinHpPercent}-{_world.DisconnectPenaltyMaxHpPercent}% MaxHP + up to {_world.DisconnectPenaltyMaxItemsDropped} items");
             await _client.SendLineAsync($"  QOLFUNCTIONS: {(_world.QolFunctionsEnabled ? "ON" : "OFF")} (master switch for non-stock convenience commands — see SYSOP CONFIGURE QOL for per-command overrides)");
             await _client.SendLineAsync($"  BUGTRACKER: {(_world.BugTrackerEnabled ? "ON" : "OFF")} (player bug-report tooling; non-stock)");
+            await _client.SendLineAsync($"  COINSWP: {GameWorld.CleanupCoinSweepNames[_world.CleanupCoinSweep]} (the daily cleanup sweeps dropped coins of this type and lower)");
+            await _client.SendLineAsync($"  GCOINSW: {(_world.CleanupCoinSweepGangHouses ? "YES" : "NO")} (the cleanup coin sweep includes gang houses)");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE PVPLEVEL <levels>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE DEATH <minimum-hp>");
             await _client.SendLineAsync($"Syntax: SYSOP CONFIGURE MAXSWINGS <{WeaponSwingPreviewCalculator.MinConfigurableMaxSwings}-{WeaponSwingPreviewCalculator.MaxConfigurableMaxSwings}>");
@@ -3446,6 +3450,8 @@ public partial class CommandParser
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE QOLFUNCTIONS <on|off> (master switch for QOL commands)");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE QOL [getall|statall|abil|room|hall|setlook|home|webwho|qty|spells] <on|off|auto>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE BUGTRACKER <on|off>");
+            await _client.SendLineAsync("Syntax: SYSOP CONFIGURE COINSWP <none|copper|silver|gold|platinum>");
+            await _client.SendLineAsync("Syntax: SYSOP CONFIGURE GCOINSW <yes|no>");
             await _client.SendLineAsync("Type SYSOP CONFIGURE HELP [setting] for an explanation of each.");
             return;
         }
@@ -3559,6 +3565,51 @@ public partial class CommandParser
 
             _world.SetDeathLogEnabled(deathLogEnabled.Value);
             await _client.SendLineAsync($"DEATHLOG set to {(_world.DeathLogEnabled ? "ON" : "OFF")}.");
+            return;
+        }
+
+        if (setting is "coinswp" or "coinsweep")
+        {
+            if (tokens.Length == 1)
+            {
+                await _client.SendLineAsync($"COINSWP is currently {GameWorld.CleanupCoinSweepNames[_world.CleanupCoinSweep]}.");
+                return;
+            }
+
+            int coinLevel = Array.FindIndex(GameWorld.CleanupCoinSweepNames, n => n.Equals(tokens[1], StringComparison.OrdinalIgnoreCase));
+            if (coinLevel < 0)
+            {
+                await _client.SendLineAsync("Syntax: SYSOP CONFIGURE COINSWP <none|copper|silver|gold|platinum>  (default NONE)");
+                return;
+            }
+
+            _world.SetCleanupCoinSweep(coinLevel);
+            await _client.SendLineAsync(_world.CleanupCoinSweep == 0
+                ? "COINSWP set to NONE. The cleanup sweeps no coins."
+                : $"COINSWP set to {GameWorld.CleanupCoinSweepNames[_world.CleanupCoinSweep]}. The next cleanup sweeps dropped coins of this type and lower.");
+            return;
+        }
+
+        if (setting is "gcoinsw" or "gangcoinsweep")
+        {
+            if (tokens.Length == 1)
+            {
+                await _client.SendLineAsync($"GCOINSW is currently {(_world.CleanupCoinSweepGangHouses ? "YES" : "NO")}.");
+                return;
+            }
+
+            var gangSweepValue = tokens[1].ToLowerInvariant();
+            bool? gangSweep = gangSweepValue is "1" or "on" or "true" or "yes" ? true
+                            : gangSweepValue is "0" or "off" or "false" or "no" ? false
+                            : null;
+            if (gangSweep is null)
+            {
+                await _client.SendLineAsync("Syntax: SYSOP CONFIGURE GCOINSW <yes|no>  (default YES)");
+                return;
+            }
+
+            _world.SetCleanupCoinSweepGangHouses(gangSweep.Value);
+            await _client.SendLineAsync($"GCOINSW set to {(_world.CleanupCoinSweepGangHouses ? "YES" : "NO")}.");
             return;
         }
 
