@@ -56,6 +56,7 @@ public partial class CommandParser
             await _client.SendLineAsync("  PASSWORD  -- Use ;password for BBS account password resets");
             await _client.SendLineAsync("  ACCESS    -- Grant or revoke MMUDREBORN game sysop access");
             await _client.SendLineAsync("  ACCOUNT   -- View or update MMUDREBORN player account flags");
+            await _client.SendLineAsync("  KEYS      -- Show or set a board account's keys (NOMUD, gidiot, aidiot)");
             await _client.SendLineAsync("  RESET     -- Reset room or area monster generation");
             await _client.SendLineAsync("  BOARD     -- Board admin; BOARD RESET CONFIRM wipes the ENTIRE realm fresh");
             await _client.SendLineAsync("  DISBAND   -- Disband a gang");
@@ -183,6 +184,10 @@ public partial class CommandParser
 
             case "account":
                 await HandleSysopAccount(subArgs);
+                return;
+
+            case "keys":
+                await HandleSysopKeysAsync(subArgs);
                 return;
 
             case "reset":

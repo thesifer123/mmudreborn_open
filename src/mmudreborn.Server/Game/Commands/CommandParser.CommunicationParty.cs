@@ -2351,6 +2351,8 @@ public partial class CommandParser
             return;
         }
 
+        if (await AccountKeyBlocksChannelAsync(AccountKeyNames.NoGossip, "gossip"))
+            return;
         await HandleRealmBroadcastChannel(message, "Gossip what?", "gossips", "gossip", recipient => recipient.ReceiveGossipEnabled);
     }
 
@@ -2365,6 +2367,8 @@ public partial class CommandParser
             return;
         }
 
+        if (await AccountKeyBlocksChannelAsync(AccountKeyNames.NoAuction, "auction"))
+            return;
         await HandleRealmBroadcastChannel(message, "Auction what?", "auctions", "auction", recipient => recipient.ReceiveAuctionEnabled);
     }
 
