@@ -3315,6 +3315,7 @@ public partial class CommandParser
         ("COINSWP", "Daily cleanup coin sweep (stock MUGMMUD.MSG COINSWP): dropped coins of this type and every cheaper one are taken off every floor, visible and hidden, at each cleanup. NONE (default), COPPER, SILVER, GOLD or PLATINUM. A room's own placed coins stay."),
         ("GCOINSW", "Whether the cleanup coin sweep includes gang house rooms (stock MUGMMUD.MSG GCOINSW). YES (default) or NO. Only matters when COINSWP is not NONE."),
         ("EVILKEEP", "Evil points kept (0-100) on a reroll or a final death (stock MUGMMUD.MSG EVILKEEP): the account's next character starts with this percent of the old one's evil points, in place of the usual start. Evil only; good standing is not carried. 0 = off (default)."),
+        ("USRCURNM", "The top coin's name, plural (stock MUGMMUD.MSG USRCURNM), e.g. SYSOP CONFIGURE USRCURNM dragon crowns. Players see it wherever money is shown and may type its first word for the coin; \"runic\" still works. SYSOP CONFIGURE USRCURNM NONE puts back the stock \"runic coins\" (default)."),
     };
 
     private const string ConfigureEpForgivenessNote =
@@ -3427,6 +3428,7 @@ public partial class CommandParser
             await _client.SendLineAsync($"  COINSWP: {GameWorld.CleanupCoinSweepNames[_world.CleanupCoinSweep]} (the daily cleanup sweeps dropped coins of this type and lower)");
             await _client.SendLineAsync($"  GCOINSW: {(_world.CleanupCoinSweepGangHouses ? "YES" : "NO")} (the cleanup coin sweep includes gang houses)");
             await _client.SendLineAsync($"  EVILKEEP: {_world.RerollKeepEvilPercent}% (evil points the next character keeps after a reroll or final death)");
+            await _client.SendLineAsync($"  USRCURNM: {(CurrencyHelper.TopCoinIsStock ? "NONE (runic coins)" : CurrencyHelper.TopCoinMany)} (the top coin's name)");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE PVPLEVEL <levels>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE DEATH <minimum-hp>");
             await _client.SendLineAsync($"Syntax: SYSOP CONFIGURE MAXSWINGS <{WeaponSwingPreviewCalculator.MinConfigurableMaxSwings}-{WeaponSwingPreviewCalculator.MaxConfigurableMaxSwings}>");
@@ -3455,6 +3457,7 @@ public partial class CommandParser
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE COINSWP <none|copper|silver|gold|platinum>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE GCOINSW <yes|no>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE EVILKEEP <0-100>");
+            await _client.SendLineAsync("Syntax: SYSOP CONFIGURE USRCURNM <plural name|NONE>");
             await _client.SendLineAsync("Type SYSOP CONFIGURE HELP [setting] for an explanation of each.");
             return;
         }
@@ -3632,6 +3635,27 @@ public partial class CommandParser
 
             _world.SetRerollKeepEvilPercent(evilKeepPercent);
             await _client.SendLineAsync($"EVILKEEP set to {_world.RerollKeepEvilPercent}%.");
+            return;
+        }
+
+        if (setting is "usrcurnm" or "topcoin" or "coinname")
+        {
+            if (tokens.Length == 1)
+            {
+                await _client.SendLineAsync(CurrencyHelper.TopCoinIsStock
+                    ? "USRCURNM is currently NONE (runic coins)."
+                    : $"USRCURNM is currently {CurrencyHelper.TopCoinMany}.");
+                return;
+            }
+
+            string coinName = string.Join(' ', tokens.Skip(1));
+            bool stockName = coinName.Equals("none", StringComparison.OrdinalIgnoreCase)
+                || coinName.Equals("off", StringComparison.OrdinalIgnoreCase)
+                || coinName.Equals("default", StringComparison.OrdinalIgnoreCase);
+            _world.SetTopCoinName(stockName ? null : coinName);
+            await _client.SendLineAsync(CurrencyHelper.TopCoinIsStock
+                ? "USRCURNM set to NONE (runic coins)."
+                : $"USRCURNM set to {CurrencyHelper.TopCoinMany} (one is a {CurrencyHelper.TopCoinOne}).");
             return;
         }
 

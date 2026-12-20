@@ -392,7 +392,7 @@ public partial class GameWorld : IBbsDoorContext
         {
             var parts = new List<string>();
 
-            if (Runic > 0) parts.Add($"{Runic} runic {(Runic == 1 ? "coin" : "coins")}");
+            if (Runic > 0) parts.Add($"{Runic} {CurrencyHelper.TopCoin(Runic)}");
             if (Platinum > 0) parts.Add($"{Platinum} platinum {(Platinum == 1 ? "piece" : "pieces")}");
             if (Gold > 0) parts.Add($"{Gold} gold {(Gold == 1 ? "crown" : "crowns")}");
             if (Silver > 0) parts.Add($"{Silver} silver {(Silver == 1 ? "noble" : "nobles")}");
@@ -718,6 +718,7 @@ public partial class GameWorld : IBbsDoorContext
         LoadDeathLogSetting();
         LoadStaffGodGossipSetting();
         LoadCleanupCoinSweepSettings();
+        CurrencyHelper.SetTopCoinName(PlayerRepo.GetServerSettingText("USRCURNM", ""));
         string cleanupTimeSetting = PlayerRepo.GetServerSettingText("CleanupTime", "04:00");
         if (TimeOnly.TryParse(cleanupTimeSetting, out var parsedCleanupTime))
             DailyCleanupTime = parsedCleanupTime;
@@ -2507,6 +2508,13 @@ public partial class GameWorld : IBbsDoorContext
     {
         PvpLevelRange = Math.Max(-1, levels);   // -1 = arena rooms only
         PlayerRepo.SetServerSettingInt("PvpLevelRange", PvpLevelRange);
+    }
+
+    // Stock MUGMMUD.MSG USRCURNM: the top coin's name (plural, e.g. "dragon crowns"). Empty = stock's "runic coins".
+    public void SetTopCoinName(string? plural)
+    {
+        CurrencyHelper.SetTopCoinName(plural);
+        PlayerRepo.SetServerSettingText("USRCURNM", CurrencyHelper.TopCoinIsStock ? "" : CurrencyHelper.TopCoinMany);
     }
 
     // Most swings a player takes per combat round (SYSOP CONFIGURE MAXSWINGS). The value lives on

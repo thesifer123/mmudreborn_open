@@ -10,14 +10,14 @@ namespace mmudreborn.Server;
 
 public partial class CommandParser
 {
-    private static readonly string[] BankExchangeRateLines =
-    {
+    private static string[] BankExchangeRateLines =>   // the top coin may be named (USRCURNM)
+    [
         "The currency conversion rates are:",
-        "100 platinum pieces == 1 Runic coins",
+        CurrencyHelper.TopCoinIsStock ? "100 platinum pieces == 1 Runic coins" : $"100 platinum pieces == 1 {CurrencyHelper.TopCoinOne}",
         "100 gold crowns == 1 platinum piece",
         "10 silver nobles == 1 gold crown",
         "10 copper farthings == 1 silver noble",
-    };
+    ];
 
     private List<int> GetVisibleRoomItemIds(Room room)
     {
@@ -905,14 +905,14 @@ public partial class CommandParser
     // `look <currency>` prints a hardcoded flavor line for the
     // matched coin type (word-prefix, so `look gold` hits "gold
     // crowns"). Sits after the shop check, so a "gold ring" for sale still wins inside a shop.
-    private static readonly (string Name, string Description)[] CurrencyLookDescriptions =
-    {
+    private static (string Name, string Description)[] CurrencyLookDescriptions =>   // the top coin may be named (USRCURNM)
+    [
         ("copper farthings", "The copper farthings look like they've been around forever."),
         ("silver nobles", "The silver nobles glitter with use."),
         ("gold crowns", "The gold crowns are rustic and used."),
         ("platinum pieces", "The platinum pieces glitter like nothing you have ever seen before."),
-        ("runic coins", "The runic coins glitter like nothing you have ever seen before."),
-    };
+        (CurrencyHelper.TopCoinMany, $"The {CurrencyHelper.TopCoinMany} glitter like nothing you have ever seen before."),
+    ];
 
     private async Task<bool> TryLookAtCurrencyAsync(string target)
     {

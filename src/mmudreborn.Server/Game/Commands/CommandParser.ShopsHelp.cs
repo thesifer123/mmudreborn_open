@@ -872,7 +872,7 @@ public partial class CommandParser
 
         return currencyIndex switch
         {
-            4 => $"{amount} runic {(amount == 1 ? "coin" : "coins")}",
+            4 => $"{amount} {CurrencyHelper.TopCoin(amount)}",
             3 => $"{amount} platinum {(amount == 1 ? "piece" : "pieces")}",
             2 => $"{amount} gold {(amount == 1 ? "crown" : "crowns")}",
             1 => $"{amount} silver {(amount == 1 ? "noble" : "nobles")}",
@@ -1605,7 +1605,7 @@ public partial class CommandParser
     // of the abbreviation the player typed — used for the drop room-broadcast ("dropped some gold crowns").
     private static string CurrencyDenominationPluralName(long denominationMultiplier) => denominationMultiplier switch
     {
-        CurrencyHelper.CopperPerRunic => "runic coins",
+        CurrencyHelper.CopperPerRunic => CurrencyHelper.TopCoinMany,
         CurrencyHelper.CopperPerPlatinum => "platinum pieces",
         CurrencyHelper.CopperPerGold => "gold crowns",
         CurrencyHelper.CopperPerSilver => "silver nobles",
@@ -1649,7 +1649,7 @@ public partial class CommandParser
     {
         var parts = new List<string>();
 
-        if (runic > 0) parts.Add($"{runic} runic {(runic == 1 ? "coin" : "coins")}");
+        if (runic > 0) parts.Add($"{runic} {CurrencyHelper.TopCoin(runic)}");
         if (platinum > 0) parts.Add($"{platinum} platinum {(platinum == 1 ? "piece" : "pieces")}");
         if (gold > 0) parts.Add($"{gold} gold {(gold == 1 ? "crown" : "crowns")}");
         if (silver > 0) parts.Add($"{silver} silver {(silver == 1 ? "noble" : "nobles")}");

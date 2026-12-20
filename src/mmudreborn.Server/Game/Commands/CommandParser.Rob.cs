@@ -229,7 +229,7 @@ public partial class CommandParser
             1 => one ? "silver noble" : "silver nobles",
             2 => one ? "gold crown" : "gold crowns",
             3 => one ? "platinum piece" : "platinum pieces",
-            _ => one ? "runic coin" : "runic coins",
+            _ => CurrencyHelper.TopCoin(one ? 1 : 2),
         };
     }
 

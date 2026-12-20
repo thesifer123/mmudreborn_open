@@ -2657,7 +2657,7 @@ public partial class CommandParser
         var roomMessages = new List<string>();
         if (result.RunicDropped > 0)
         {
-            roomMessages.Add(FormatMonsterCurrencyDropMessage(result.RunicDropped, "runic"));
+            roomMessages.Add(FormatMonsterCurrencyDropMessage(result.RunicDropped, CurrencyHelper.TopCoinBare(result.RunicDropped)));
         }
         if (result.PlatinumDropped > 0)
         {
