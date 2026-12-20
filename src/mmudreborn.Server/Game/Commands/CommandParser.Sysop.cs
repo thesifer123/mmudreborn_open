@@ -3282,7 +3282,7 @@ public partial class CommandParser
     // One-line explanation of every SYSOP CONFIGURE knob, shown by `SYSOP CONFIGURE HELP [setting]`.
     private static readonly (string Key, string Help)[] ConfigureHelpEntries =
     {
-        ("PVPLEVEL", "PvP level range. A player may only attack (or be attacked by) others within this many character levels. Larger = more open PvP."),
+        ("PVPLEVEL", "PvP level range. A player may only attack (or be attacked by) others within this many character levels. Larger = more open PvP. -1 = only in an arena in normal mode. As stock: nobody under level 4 fights or is attacked, and striking back or attacking a Fiend (210+ evil) is always allowed."),
         ("MAXSWINGS", "Most melee swings a player or monster takes in one combat round (" + WeaponSwingPreviewCalculator.MinConfigurableMaxSwings + "-" + WeaponSwingPreviewCalculator.MaxConfigurableMaxSwings + "). Default " + WeaponSwingPreviewCalculator.DefaultMaxSwingsPerRound + " (stock). `stat` and `stat all` project damage with the same cap. Monster rounds use the same cap."),
         ("DEATH", "Death HP threshold -- the HP a character bottoms out at when killed (how far below 0 before they die). Stock -10."),
         ("MONSTERXP", "Monster experience multiplier. Every monster XP award is multiplied by this. 1 = normal/stock, 10 = 10x leveling."),
@@ -3852,9 +3852,9 @@ public partial class CommandParser
                 return;
             }
 
-            if (!int.TryParse(tokens[1], out var levels) || levels < 0)
+            if (!int.TryParse(tokens[1], out var levels) || levels < -1)
             {
-                await _client.SendLineAsync("Syntax: SYSOP CONFIGURE PVPLEVEL <levels>");
+                await _client.SendLineAsync("Syntax: SYSOP CONFIGURE PVPLEVEL <levels>  (-1 = arena rooms only)");
                 return;
             }
 

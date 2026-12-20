@@ -106,8 +106,7 @@ public partial class CommandParser
             return;
         }
 
-        // Gate 3: the PvP-legality window — newbies (<L4) are off-limits, otherwise the
-        // target must be within the configured level range, an Outlaw+, or already attacking us.
+        // Gate 3: the PvP level check, the same one attacks and spells use (PassesPvpLevelCheck).
         if (!_player.IsSysop && !IsRobTargetLegal(victim))
         {
             await _client.SendLineAsync("Such an action would result in a very unbalanced game.");
@@ -176,22 +175,9 @@ public partial class CommandParser
         _world.EvilTimers.AddEvilTimer(_player.Name, victim.Name, robEP, kind);
     }
 
-    private bool IsRobTargetLegal(Player victim)
-    {
-    // Players under level 4 can neither rob nor be robbed.
-        if (_player.Level < 4 || victim.Level < 4)
-            return false;
-
-        // A target already in an evil-timer feud with us (they attacked/robbed us) is always fair game.
-        if (HasActivePvpRetaliationAgainst(victim))
-            return true;
-
-        // An Outlaw+ victim (EvilPoints >= 40) is always fair game.
-        if (victim.EvilPoints >= 40)
-            return true;
-
-        return Math.Abs(_player.Level - victim.Level) <= _world.PvpLevelRange;
-    }
+    // Stock uses one level check for ROB, attacks and spells, so a Fiend (210+ evil) is always fair game, not an
+    // Outlaw (40+), and a range of -1 allows nobody.
+    private bool IsRobTargetLegal(Player victim) => PassesPvpLevelCheck(victim);
 
     // Success branch, currency case (a roll of 1..99 < 50): pick a random
     // denomination and steal genrdn(0, amount) of it. 0 stolen → the quiet "skills fail" line.

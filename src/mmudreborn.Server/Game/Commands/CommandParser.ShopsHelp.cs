@@ -1752,6 +1752,10 @@ public partial class CommandParser
     //   2                            → fresh aggression: charge and open.
     private async Task<float> ApplyPvpAggressionEvilAsync(Player target)
     {
+        // An arena in normal mode charges no evil and opens no retaliation window, as stock.
+        if (_world.IsArenaDeathExempt(_player.CurrentMapNumber, _player.CurrentRoomNumber))
+            return 0f;
+
         if (HasActivePvpRetaliationAgainst(target))
             return 0f;
 

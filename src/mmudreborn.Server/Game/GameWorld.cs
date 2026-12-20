@@ -685,7 +685,7 @@ public partial class GameWorld : IBbsDoorContext
             .ToDictionary(
                 group => group.Key,
                 group => group.Select(room => (room.MapNumber, room.RoomNumber)).ToHashSet());
-        PvpLevelRange = Math.Max(0, PlayerRepo.GetServerSettingInt("PvpLevelRange", 9));
+        PvpLevelRange = Math.Max(-1, PlayerRepo.GetServerSettingInt("PvpLevelRange", 9));   // -1 = arena rooms only
         DeathSetting = Player.NormalizeDeathHP(PlayerRepo.GetServerSettingInt("DeathSetting", Player.DefaultDeathHP));
         Player.ConfigureDeathHP(DeathSetting);
         WeaponSwingPreviewCalculator.MaxWeaponSwingsPerRound =
@@ -2502,7 +2502,7 @@ public partial class GameWorld : IBbsDoorContext
 
     public void SetPvpLevelRange(int levels)
     {
-        PvpLevelRange = Math.Max(0, levels);
+        PvpLevelRange = Math.Max(-1, levels);   // -1 = arena rooms only
         PlayerRepo.SetServerSettingInt("PvpLevelRange", PvpLevelRange);
     }
 

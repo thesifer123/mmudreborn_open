@@ -402,12 +402,15 @@ public partial class CommandParser
             return false;
         }
 
-        bool alreadyMutualCombat = _player.PlayerCombatTarget == target || target.PlayerCombatTarget == _player;
+        // Stock's order for a player attack or spell: an arena in normal mode skips the level check and
+        // everything about evil points. Elsewhere the PvP level check comes first.
+        if (_world.IsArenaDeathExempt(_player.CurrentMapNumber, _player.CurrentRoomNumber))
+            return true;
+
         bool isRetaliation = HasActivePvpRetaliationAgainst(target);
-        int levelDifference = Math.Abs(_player.Level - target.Level);
-        if (!alreadyMutualCombat && !isRetaliation && levelDifference > _world.PvpLevelRange)
+        if (!PassesPvpLevelCheck(target))
         {
-            failureMessage = $"You may only attack players within {_world.PvpLevelRange} levels of you.";
+            failureMessage = UnbalancedPvpMessage;
             return false;
         }
 
@@ -429,6 +432,25 @@ public partial class CommandParser
 
         return true;
     }
+
+    internal const string UnbalancedPvpMessage = "Such an attack would result in a very unbalanced combat round.";
+    internal const int PvpMinimumLevel = 4;
+    internal const int PvpFiendEvilPoints = 210;
+
+    // Stock's PvP level check, one routine for attacks, spells and ROB. A range of -1 refuses everyone; under
+    // level 4 neither side may fight; striking back is always allowed, and so is attacking a Fiend (210+ evil);
+    // otherwise the level gap must be within the range.
+    internal static bool PvpLevelCheckAllows(int attackerLevel, int victimLevel, float victimEvilPoints, bool victimStruckFirst, int range)
+    {
+        if (range < 0 || attackerLevel < PvpMinimumLevel || victimLevel < PvpMinimumLevel)
+            return false;
+        if (victimStruckFirst || (int)victimEvilPoints >= PvpFiendEvilPoints)
+            return true;
+        return Math.Abs(attackerLevel - victimLevel) <= range;
+    }
+
+    private bool PassesPvpLevelCheck(Player victim)
+        => PvpLevelCheckAllows(_player.Level, victim.Level, victim.EvilPoints, HasActivePvpRetaliationAgainst(victim), _world.PvpLevelRange);
 
     private bool CanAttackMonster(MonsterInstance monster, out string failureMessage)
     {
