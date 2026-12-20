@@ -1679,6 +1679,15 @@ public partial class CommandParser
             await _client.SendLineAsync();
         }
 
+        // LOOK and READ run under the world gate, so waiting here for a key held up every other player until
+        // the reader pressed one. The map stays on the screen without the pause; MAP, which runs off the gate,
+        // keeps it.
+        if (!RunningOffGate)
+        {
+            await _client.SendLineAsync(MudAnsi.Reset);
+            return;
+        }
+
         await _client.SendAsync($"\r\n{MudAnsi.DarkGray}Hit any key to continue...{MudAnsi.Reset}");
         _client.SetEcho(false);
         _ = await _client.ReadKeyAsync();
