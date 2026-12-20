@@ -3314,6 +3314,7 @@ public partial class CommandParser
         ("SELLWORN", "Selling worn gear. OFF (default, a QOL rule): SELL and APPRAISE only look at items in your pack, so gear you are wearing can't be sold — SELL says \"Remove <item> before trying to sell.\" ON (stock): SELL/APPRAISE also match worn gear, which counts toward 'Please be more specific' and can be sold straight off your body — except a cursed item you are wearing, which can't be sold unless you carry another copy (\"You may not sell that item!\")."),
         ("COINSWP", "Daily cleanup coin sweep (stock MUGMMUD.MSG COINSWP): dropped coins of this type and every cheaper one are taken off every floor, visible and hidden, at each cleanup. NONE (default), COPPER, SILVER, GOLD or PLATINUM. A room's own placed coins stay."),
         ("GCOINSW", "Whether the cleanup coin sweep includes gang house rooms (stock MUGMMUD.MSG GCOINSW). YES (default) or NO. Only matters when COINSWP is not NONE."),
+        ("EVILKEEP", "Evil points kept (0-100) on a reroll or a final death (stock MUGMMUD.MSG EVILKEEP): the account's next character starts with this percent of the old one's evil points, in place of the usual start. Evil only; good standing is not carried. 0 = off (default)."),
     };
 
     private const string ConfigureEpForgivenessNote =
@@ -3425,6 +3426,7 @@ public partial class CommandParser
             await _client.SendLineAsync($"  BUGTRACKER: {(_world.BugTrackerEnabled ? "ON" : "OFF")} (player bug-report tooling; non-stock)");
             await _client.SendLineAsync($"  COINSWP: {GameWorld.CleanupCoinSweepNames[_world.CleanupCoinSweep]} (the daily cleanup sweeps dropped coins of this type and lower)");
             await _client.SendLineAsync($"  GCOINSW: {(_world.CleanupCoinSweepGangHouses ? "YES" : "NO")} (the cleanup coin sweep includes gang houses)");
+            await _client.SendLineAsync($"  EVILKEEP: {_world.RerollKeepEvilPercent}% (evil points the next character keeps after a reroll or final death)");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE PVPLEVEL <levels>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE DEATH <minimum-hp>");
             await _client.SendLineAsync($"Syntax: SYSOP CONFIGURE MAXSWINGS <{WeaponSwingPreviewCalculator.MinConfigurableMaxSwings}-{WeaponSwingPreviewCalculator.MaxConfigurableMaxSwings}>");
@@ -3452,6 +3454,7 @@ public partial class CommandParser
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE BUGTRACKER <on|off>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE COINSWP <none|copper|silver|gold|platinum>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE GCOINSW <yes|no>");
+            await _client.SendLineAsync("Syntax: SYSOP CONFIGURE EVILKEEP <0-100>");
             await _client.SendLineAsync("Type SYSOP CONFIGURE HELP [setting] for an explanation of each.");
             return;
         }
@@ -3610,6 +3613,25 @@ public partial class CommandParser
 
             _world.SetCleanupCoinSweepGangHouses(gangSweep.Value);
             await _client.SendLineAsync($"GCOINSW set to {(_world.CleanupCoinSweepGangHouses ? "YES" : "NO")}.");
+            return;
+        }
+
+        if (setting is "evilkeep" or "keepevil")
+        {
+            if (tokens.Length == 1)
+            {
+                await _client.SendLineAsync($"EVILKEEP is currently {_world.RerollKeepEvilPercent}%.");
+                return;
+            }
+
+            if (!int.TryParse(tokens[1], out var evilKeepPercent) || evilKeepPercent < 0 || evilKeepPercent > 100)
+            {
+                await _client.SendLineAsync("Syntax: SYSOP CONFIGURE EVILKEEP <0-100>");
+                return;
+            }
+
+            _world.SetRerollKeepEvilPercent(evilKeepPercent);
+            await _client.SendLineAsync($"EVILKEEP set to {_world.RerollKeepEvilPercent}%.");
             return;
         }
 

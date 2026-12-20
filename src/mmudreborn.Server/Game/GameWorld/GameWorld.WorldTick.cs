@@ -2432,6 +2432,7 @@ public partial class GameWorld
                 PlayerRepo.RemovePlayerFromGang(deadName, player.Gang);
 
             var deadClient = GetClientForPlayer(deadName);
+            SaveEvilCarryOnFinalDeath(player);   // EVILKEEP
             PlayerRepo.DeletePlayer(deadName);
             RemovePlayer(player, save: false);
             if (deadClient != null)

@@ -11,5 +11,7 @@ public sealed class PendingRerollRecord
     public bool PreservedTesterSysop { get; set; }
     public bool PreservedToptenDisabled { get; set; }
     public string PreservedSuicideRerollPassword { get; set; } = "";
+    // EVILKEEP's share of the old character's evil points; 0 = the usual start.
+    public int PreservedEvilPoints { get; set; }
     public string CreatedAt { get; set; } = "";
 }

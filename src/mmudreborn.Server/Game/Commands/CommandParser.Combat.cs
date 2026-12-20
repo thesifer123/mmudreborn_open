@@ -3137,7 +3137,9 @@ public partial class CommandParser
         // Save pending reroll state keyed to the BBS account. The old given name is preserved so the new
         // character's name field is pre-filled with it (still editable) on the create screen.
         // The tester-sysop role is carried like the sysop flag, so a tester who rerolls keeps their tools.
-        _world.PlayerRepo.SavePendingReroll(bbsUserId, playerName, keptExperience, preservedIsSysop, preservedToptenDisabled, preservedSuicideRerollPassword, _player.IsTesterSysop);
+        // EVILKEEP's share of the evil points goes with it.
+        _world.PlayerRepo.SavePendingReroll(bbsUserId, playerName, keptExperience, preservedIsSysop, preservedToptenDisabled, preservedSuicideRerollPassword, _player.IsTesterSysop,
+            keptEvilPoints: GameWorld.KeptEvilPoints(_player.EvilPoints, _world.RerollKeepEvilPercent));
 
         // A rerolling gang leader dissolves the gang entirely; a rerolling member just drops out of it.
         if (_world.DisbandGangIfLeader(_player) == null && !string.IsNullOrWhiteSpace(_player.Gang))
@@ -3462,6 +3464,7 @@ public partial class CommandParser
         if (_world.DisbandGangIfLeader(_player) == null && !string.IsNullOrWhiteSpace(_player.Gang))
             _world.PlayerRepo.RemovePlayerFromGang(playerName, _player.Gang);
 
+        _world.SaveEvilCarryOnFinalDeath(_player);   // EVILKEEP
         _world.PlayerRepo.DeletePlayer(playerName);
         _world.RemovePlayer(_player, save: false);
         _client.Player = null;

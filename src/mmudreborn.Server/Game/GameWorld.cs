@@ -434,6 +434,7 @@ public partial class GameWorld : IBbsDoorContext
     public int DeathSetting { get; private set; }
     public int MonsterExperienceRate { get; private set; }
     public int RerollKeepExperiencePercent { get; private set; }
+    public int RerollKeepEvilPercent { get; private set; }   // EVILKEEP; 0 = off
     // "Monster Generation Rate" (configure GENRATE, in seconds): how often the
     // background spawn driver runs. This is a board-configurable value loaded from the
     // server config at boot — stock ships NO canonical default, so there is no single "stock" number;
@@ -692,6 +693,7 @@ public partial class GameWorld : IBbsDoorContext
             PlayerRepo.GetServerSettingInt("MaxSwings", WeaponSwingPreviewCalculator.DefaultMaxSwingsPerRound);
         MonsterExperienceRate = Math.Max(1, PlayerRepo.GetServerSettingInt("MonsterExperienceRate", 1));
         RerollKeepExperiencePercent = Math.Clamp(PlayerRepo.GetServerSettingInt("RerollKeepExperiencePercent", 0), 0, 100);
+        RerollKeepEvilPercent = Math.Clamp(PlayerRepo.GetServerSettingInt("RerollKeepEvilPercent", 0), 0, 100);
         MonsterGenerationRateSeconds = Math.Clamp(PlayerRepo.GetServerSettingInt("MonsterGenRateSeconds", 5), 1, 3600);
         LairRegenDefaultMinutes = Math.Clamp(PlayerRepo.GetServerSettingInt("LairRegenMinutes", 5), 0, 1440);
         ActiveLairSpawnRoomRadius = Math.Clamp(PlayerRepo.GetServerSettingInt("SpawnBubbleRadius", 10), 1, 60);
@@ -2545,6 +2547,28 @@ public partial class GameWorld : IBbsDoorContext
     {
         RerollKeepExperiencePercent = Math.Clamp(percent, 0, 100);
         PlayerRepo.SetServerSettingInt("RerollKeepExperiencePercent", RerollKeepExperiencePercent);
+    }
+
+    // Stock MUGMMUD.MSG EVILKEEP: on a reroll or a final death the account's next character starts with this percent
+    // of the old one's evil points, in place of the usual start. Evil only: good standing is not carried.
+    public void SetRerollKeepEvilPercent(int percent)
+    {
+        RerollKeepEvilPercent = Math.Clamp(percent, 0, 100);
+        PlayerRepo.SetServerSettingInt("RerollKeepEvilPercent", RerollKeepEvilPercent);
+    }
+
+    public static int KeptEvilPoints(float evilPoints, int percent)
+        => percent > 0 && evilPoints > 0 ? (int)Math.Round(evilPoints) * Math.Min(percent, 100) / 100 : 0;
+
+    // A final death saves no pending reroll, so EVILKEEP's share rides on one with no experience, no pre-filled
+    // name and none of the old character's flags. Nothing is saved when there is nothing to keep.
+    internal void SaveEvilCarryOnFinalDeath(Player player)
+    {
+        int keptEvil = KeptEvilPoints(player.EvilPoints, RerollKeepEvilPercent);
+        if (keptEvil <= 0 || string.IsNullOrWhiteSpace(player.BbsUserId))
+            return;
+        PlayerRepo.SavePendingReroll(player.BbsUserId, preservedName: "", keptExperience: 0, isSysop: false,
+            toptenDisabled: false, suicideRerollPassword: "", isTesterSysop: false, keptEvilPoints: keptEvil);
     }
 
     public void SetLevelAheadCap(int levelsAhead)

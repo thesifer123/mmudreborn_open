@@ -88,7 +88,8 @@ public sealed class MmudrebornInstalledApp : IBbsInstalledApp
             return existing;
 
         var pendingReroll = _world.PlayerRepo.LoadPendingReroll(account.UserName);
-        if (pendingReroll != null)
+        // A final death's EVILKEEP carry has no name: it is not a reroll, so it says nothing here.
+        if (pendingReroll != null && !string.IsNullOrWhiteSpace(pendingReroll.PreservedName))
         {
             await client.SendLineAsync();
             await client.SendLineAsync($"{MudAnsi.BrightYellow}You have a pending reroll. Please create your new character.{MudAnsi.Reset}");
@@ -113,6 +114,8 @@ public sealed class MmudrebornInstalledApp : IBbsInstalledApp
                 player.IsSysop = true;
             if (pendingReroll.PreservedTesterSysop)
                 player.IsTesterSysop = true;
+            if (pendingReroll.PreservedEvilPoints > 0)
+                player.EvilPoints = pendingReroll.PreservedEvilPoints;   // EVILKEEP replaces the usual start
             player.IsToptenDisabled = pendingReroll.PreservedToptenDisabled;
             player.SuicideRerollPassword = pendingReroll.PreservedSuicideRerollPassword;
             _world.PlayerRepo.SavePlayer(player);
