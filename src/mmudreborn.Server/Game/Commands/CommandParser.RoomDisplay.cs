@@ -1397,6 +1397,11 @@ public partial class CommandParser
             return false;
 
         var customText = LoadCustomSignText("NEWBIE.TXT");
+        // With no NEWBIE.TXT, the manual's own text (its ReadTextBlock) is shown by the usual item look, not
+        // the stand-in below.
+        if (string.IsNullOrWhiteSpace(customText) && item.ReadTextBlock > 0
+            && _world.Database.TextBlocks.ContainsKey(item.ReadTextBlock))
+            return false;
         await _client.SendLineAsync($"{MudAnsi.BrightCyan}{item.Name}{MudAnsi.Reset}");
 
         if (!string.IsNullOrWhiteSpace(customText))
