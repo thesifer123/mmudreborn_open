@@ -881,7 +881,8 @@ public class Player
         }
         if (ReferenceEquals(CombatTarget, monster))
             CombatTarget = null;
-        if (empty && PlayerCombatTarget == null)
+        // Never while still in combat (an area spell holds no attackers), or no round would come due again.
+        if (empty && PlayerCombatTarget == null && !InCombat)
             NextMonsterAttackAtUtc = DateTime.MinValue;
     }
 

@@ -35,7 +35,9 @@ public partial class CommandParser
 
         if (!hadActiveAttackers)
         {
-            _player.NextMonsterAttackAtUtc = _world.GetNextCombatPulseUtc();
+            // A fighter's own pending round is kept (an area caster holds no attackers); an idle player gets a new one.
+            if (!_player.InCombat || _player.NextMonsterAttackAtUtc == DateTime.MinValue)
+                _player.NextMonsterAttackAtUtc = _world.GetNextCombatPulseUtc();
             if (!_player.InCombat)
                 _player.NextAttackAllowedAtUtc = _player.NextMonsterAttackAtUtc;
 
@@ -258,12 +260,16 @@ public partial class CommandParser
         return true;
     }
 
+    // A round that is due but not yet resolved (the beat is polled every 250 ms) stays due when the player engages
+    // again. Moving it to the next pulse let a client that keeps sending ATTACK push the round back over and over, and
+    // neither side ever swung. The timer is MinValue when no round is pending.
+    internal static DateTime ScheduledRoundOnEngage(DateTime pendingRoundUtc, DateTime nextPulseUtc)
+        => pendingRoundUtc != DateTime.MinValue ? pendingRoundUtc : nextPulseUtc;
+
     private async Task EngageCombatAsync(MonsterInstance monster, PlayerCombatRoundAction openingAction, bool announceEngaged)
     {
         DateTime now = DateTime.UtcNow;
-        DateTime scheduledRound = _player.NextMonsterAttackAtUtc > now
-            ? _player.NextMonsterAttackAtUtc
-            : _world.GetNextCombatPulseUtc(now);
+        DateTime scheduledRound = ScheduledRoundOnEngage(_player.NextMonsterAttackAtUtc, _world.GetNextCombatPulseUtc(now));
         bool suppressRoomEngagedBroadcast = ShouldSuppressStealthBackstabEngagedBroadcast(openingAction);
 
         // Attacking an innocent monster (align 0 townsfolk / align 4 lawful guards,
@@ -308,9 +314,7 @@ public partial class CommandParser
     private async Task EngagePvpCombatAsync(Player target, PlayerCombatRoundAction openingAction, bool announceEngaged)
     {
         DateTime now = DateTime.UtcNow;
-        DateTime scheduledRound = _player.NextMonsterAttackAtUtc > now
-            ? _player.NextMonsterAttackAtUtc
-            : _world.GetNextCombatPulseUtc(now);
+        DateTime scheduledRound = ScheduledRoundOnEngage(_player.NextMonsterAttackAtUtc, _world.GetNextCombatPulseUtc(now));
         bool suppressRoomEngagedBroadcast = ShouldSuppressStealthBackstabEngagedBroadcast(openingAction);
 
         // Evil points for initiating PvP are charged once, here, when a new aggression opens the

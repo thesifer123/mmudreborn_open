@@ -1793,9 +1793,7 @@ public partial class CommandParser
     private void EngageAreaCombat(GameSpell spell)
     {
         DateTime now = DateTime.UtcNow;
-        DateTime scheduledRound = _player.NextMonsterAttackAtUtc > now
-            ? _player.NextMonsterAttackAtUtc
-            : _world.GetNextCombatPulseUtc(now);
+        DateTime scheduledRound = ScheduledRoundOnEngage(_player.NextMonsterAttackAtUtc, _world.GetNextCombatPulseUtc(now));
 
         _player.InCombat = true;
         _world.QueueAutocombat(_player);   // to the back of the round's swing order (bug #251)
