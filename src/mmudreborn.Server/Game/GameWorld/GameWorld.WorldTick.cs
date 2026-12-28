@@ -740,6 +740,7 @@ public partial class GameWorld
             // moved to the slow tick; rest/meditate regen moved to the fast tick (stock cadence).
             player.ClearAidIfRecovered();
             StopDraggingTargetIfRecovered(player);
+            CheckAheadOfPartyLeader(player);
             if (ProcessActiveSpellUpkeep(player))
                 continue;
             ProcessPlayerKnockdownTick(player);

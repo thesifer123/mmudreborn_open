@@ -591,6 +591,11 @@ public class Player
     // combat/look command. Runtime-only.
     [JsonIgnore]
     public DateTime NextActionAllowedAtUtc { get; set; } = DateTime.MinValue;
+    // A party stepping through a text exit together (PartyTextExit.cs). Runtime-only.
+    [JsonIgnore]
+    internal (string Leader, string[] Phrases, DateTime Until)? PartyBroughtAlong { get; set; }
+    [JsonIgnore]
+    internal DateTime? PartyAheadUntil { get; set; }
     // Absolute stamina pool, aliased as CurrentEnergy. Starts empty; the world tick
     // (RefillStaminaOutOfCombat) clamps it to the cap out of combat, and PrepareCombatRound refills
     // it each combat round, so the first swing always sees a full pool. Drained per swing and cast.

@@ -551,6 +551,10 @@ public partial class CommandParser
         if (room == null)
             return false;
 
+        // The leader's step already brought this member through; their own copy of it would walk them back.
+        if (IsOwnCopyOfPartyStep(fullCommand))
+            return true;
+
         var destination = FindTextCommandExit(room, fullCommand);
         if (destination == null)
         {
@@ -650,7 +654,7 @@ public partial class CommandParser
         _player.RecordMove(destination.TargetMap, destination.TargetRoom);
         ResolvePostTravelCombatState(_player, room, destination, departingMonsterAttackers);
         _world.NotifyPlayerEnteredRoom(_player);
-        await HandleIndependentPartyTravelCleanupAsync(_player, disbandLeader: false);
+        await PartyCleanupAfterTextExitAsync(room);
 
         string arriveMsg = GetTextExitArrivalMessage(destination);
         if (!string.IsNullOrWhiteSpace(arriveMsg))
@@ -766,6 +770,7 @@ public partial class CommandParser
             follower.CurrentMapNumber = exit.TargetMap;
             follower.CurrentRoomNumber = exit.TargetRoom;
             follower.RecordMove(exit.TargetMap, exit.TargetRoom);
+            PartyTextExit.BroughtAlong(follower, _player.Name, exit.GetCommandPhrases(_world.Database.Messages));
             follower.IsResting = false;
             follower.IsMeditating = false;
             follower.IsHidden = false;
@@ -1475,6 +1480,8 @@ public partial class CommandParser
             follower.CurrentMapNumber = followerExit.TargetMap;
             follower.CurrentRoomNumber = followerExit.TargetRoom;
             follower.RecordMove(followerExit.TargetMap, followerExit.TargetRoom);
+            if (followerExit.IsTextCommandExit)
+                PartyTextExit.BroughtAlong(follower, _player.Name, followerExit.GetCommandPhrases(_world.Database.Messages));
             follower.IsResting = false;
             follower.IsMeditating = false;
             follower.IsHidden = false;
