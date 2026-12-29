@@ -1289,6 +1289,13 @@ public partial class CommandParser
                     applicable = true;
                     if (args.Length < 2 || !long.TryParse(args[1], out var experienceDelta))
                         return ScriptLineOutcome.Handled;
+                    // SCRIPTEXPCAP (non-stock, default OFF). The rest of the line still runs.
+                    if (experienceDelta > 0 && _world.ScriptExpCapEnabled && _world.IsBlockedByLevelAheadCap(_player))
+                    {
+                        await _client.SendLineAsync(GameAnsi.Experience(
+                            "You have progressed too far without training to acquire anymore experience!", _player.PaletteId));
+                        break;
+                    }
                     _player.Experience = Math.Max(0, _player.Experience + experienceDelta);
                     break;
 

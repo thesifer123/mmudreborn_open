@@ -3312,6 +3312,9 @@ public partial class CommandParser
         ("QUESTALLPARTY", "Main-quest party-drop convenience. OFF (stock): a main-quest item a monster DROPS on death (gleaming shard, elf-head, the severed heads, iron crown, obsidian talisman, red parchment, spectral webbing, locked wooden box) drops a SINGLE copy to the floor, so a party of N must kill the monster N times — one turn-in each. ON: one copy is placed in the inventory of EACH engaged player who is on that quest and hasn't yet passed the step that uses it (over-encumbrance falls to the floor); if no one in the fight needs it, the stock single floor drop happens instead. Only the curated main-quest ground-drop items are affected; normal loot is unchanged. (The other 'received when you kill' quest items — Eternal Fire, Storm Spirit, Heartstone, etc. — already deliver room-wide via the boss's death-spell and are unaffected.)"),
         ("STAFFGODGOSSIP", "Staff GOD notices -- non-stock. OFF (default): SYSOP GOD use is not recorded or announced. ON: every SYSOP GOD a staff member types is kept, and at the end of the daily cleanup each one not yet told is gossiped to everyone online as \"Sysop gossips: Sysop GOD Power Used: <who> - <command>\" (oldest first, at most 40, then a count of the rest). Notices survive a restart and are told once. Only GOD is announced; the rest of SYSOP stays quiet."),
         ("SELLWORN", "Selling worn gear. OFF (default, a QOL rule): SELL and APPRAISE only look at items in your pack, so gear you are wearing can't be sold — SELL says \"Remove <item> before trying to sell.\" ON (stock): SELL/APPRAISE also match worn gear, which counts toward 'Please be more specific' and can be sold straight off your body — except a cursed item you are wearing, which can't be sold unless you carry another copy (\"You may not sell that item!\")."),
+        ("COINSWP", "Daily cleanup coin sweep -- non-stock timing (stock sweeps from its offline utility, not the nightly cleanup). Dropped coins of this type and every cheaper one are taken off every floor, visible and hidden, at each cleanup. NONE (default), COPPER, SILVER, GOLD or PLATINUM. A room's own placed coins stay."),
+        ("GCOINSW", "Whether the cleanup coin sweep includes gang house rooms. NO (default) or YES. Only matters when COINSWP is not NONE."),
+        ("SCRIPTEXPCAP", "Level-ahead cap on quest and script experience -- non-stock. OFF (default, stock): LEVELAHEAD only refuses experience from kills. ON: a script's experience reward is refused too while the player is past the LEVELAHEAD cap; the rest of the script still runs. Does nothing while LEVELAHEAD is 0."),
         ("EVILKEEP", "Evil points kept (0-100) on a reroll or a final death (stock option EVILKEEP): the account's next character starts with this percent of the old one's evil points, or all of them if the account already lost a character the same day. Good standing (negative points) is carried too, and a character who starts with evil points isn't offered Lawful. Default 50 (stock); 0 = keep nothing."),
         ("USRCURNM", "The top coin's name, plural (stock option USRCURNM), e.g. SYSOP CONFIGURE USRCURNM dragon crowns. Players see it wherever money is shown and may type its first word for the coin; \"runic\" still works. SYSOP CONFIGURE USRCURNM NONE puts back the stock \"runic coins\" (default)."),
         ("INACTIVE", "Seconds of inactivity allowed (stock option INACTIVE, 60-32000). Every INACTIVE seconds, players who have typed nothing since the last check are logged off with \"You have been inactive for too long.   Bye!\", as a normal exit with no drop-carrier penalty, so a silent player goes after one to two periods. Sysops are exempt. Default 5000 (stock); 0 = never (non-stock)."),
@@ -3418,6 +3421,9 @@ public partial class CommandParser
             await _client.SendLineAsync($"  SURPRISEROUND: {(_world.SurpriseRoundEnabled ? "ON (non-bs weapon: backstab-damage silent surprise)" : "OFF (non-bs weapon: plain normal attack)")} (real backstabs always silent)");
             await _client.SendLineAsync($"  QUESTALLPARTY: {(_world.QuestDropToAllParty ? "ON" : "OFF")} (main-quest ground-drop items go to each engaged party member on that quest step, not one to the floor)");
             await _client.SendLineAsync($"  SELLWORN: {(_world.SellWornEnabled ? "ON" : "OFF")} (SELL/APPRAISE may match gear you are wearing; ON is stock)");
+            await _client.SendLineAsync($"  COINSWP: {GameWorld.CleanupCoinSweepNames[_world.CleanupCoinSweep]} (the daily cleanup sweeps dropped coins of this type and lower; non-stock)");
+            await _client.SendLineAsync($"  GCOINSW: {(_world.CleanupCoinSweepGangHouses ? "YES" : "NO")} (the cleanup coin sweep includes gang houses)");
+            await _client.SendLineAsync($"  SCRIPTEXPCAP: {(_world.ScriptExpCapEnabled ? "ON" : "OFF")} (LEVELAHEAD also refuses quest and script experience; non-stock)");
             await _client.SendLineAsync($"  STAFFGODGOSSIP: {(_world.StaffGodGossipEnabled ? "ON" : "OFF")} (staff SYSOP GOD use is gossiped to everyone at the daily cleanup)");
             await _client.SendLineAsync($"  MINEPS: {(_world.MinEvilPointsEnabled ? "ON" : "OFF")} (players may SET MINEPS <amount> to floor their evil-point forgiveness)");
             await _client.SendLineAsync($"  DEATHLOG: {(_world.DeathLogEnabled ? "ON" : "OFF")} (track the last {Player.MaxDeathLogEntries} deaths + killer, shown on `stat all`; non-stock)");
@@ -3447,6 +3453,9 @@ public partial class CommandParser
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE SURPRISEROUND <on|off>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE QUESTALLPARTY <on|off>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE SELLWORN <on|off>");
+            await _client.SendLineAsync("Syntax: SYSOP CONFIGURE COINSWP <none|copper|silver|gold|platinum>");
+            await _client.SendLineAsync("Syntax: SYSOP CONFIGURE GCOINSW <yes|no>");
+            await _client.SendLineAsync("Syntax: SYSOP CONFIGURE SCRIPTEXPCAP <on|off>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE STAFFGODGOSSIP <on|off>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE MINEPS <on|off>");
             await _client.SendLineAsync("Syntax: SYSOP CONFIGURE QOLFUNCTIONS <on|off> (master switch for QOL commands)");
@@ -3813,6 +3822,74 @@ public partial class CommandParser
 
             _world.SetSellWornEnabled(enabled.Value);
             await _client.SendLineAsync($"SELLWORN set to {(_world.SellWornEnabled ? "ON (stock — worn gear can be sold)" : "OFF (worn gear must be removed before it can be sold)")}.");
+            return;
+        }
+
+        if (setting is "coinswp" or "coinsweep")
+        {
+            if (tokens.Length == 1)
+            {
+                await _client.SendLineAsync($"COINSWP is currently {GameWorld.CleanupCoinSweepNames[_world.CleanupCoinSweep]}.");
+                return;
+            }
+
+            int coinLevel = Array.FindIndex(GameWorld.CleanupCoinSweepNames, n => n.Equals(tokens[1], StringComparison.OrdinalIgnoreCase));
+            if (coinLevel < 0)
+            {
+                await _client.SendLineAsync("Syntax: SYSOP CONFIGURE COINSWP <none|copper|silver|gold|platinum>  (default NONE)");
+                return;
+            }
+
+            _world.SetCleanupCoinSweep(coinLevel);
+            await _client.SendLineAsync(_world.CleanupCoinSweep == 0
+                ? "COINSWP set to NONE. The cleanup sweeps no coins."
+                : $"COINSWP set to {GameWorld.CleanupCoinSweepNames[_world.CleanupCoinSweep]}. The next cleanup sweeps dropped coins of this type and lower.");
+            return;
+        }
+
+        if (setting is "gcoinsw" or "gangcoinsweep")
+        {
+            if (tokens.Length == 1)
+            {
+                await _client.SendLineAsync($"GCOINSW is currently {(_world.CleanupCoinSweepGangHouses ? "YES" : "NO")}.");
+                return;
+            }
+
+            var gangSweepValue = tokens[1].ToLowerInvariant();
+            bool? gangSweep = gangSweepValue is "1" or "on" or "true" or "yes" ? true
+                            : gangSweepValue is "0" or "off" or "false" or "no" ? false
+                            : null;
+            if (gangSweep is null)
+            {
+                await _client.SendLineAsync("Syntax: SYSOP CONFIGURE GCOINSW <yes|no>  (default NO)");
+                return;
+            }
+
+            _world.SetCleanupCoinSweepGangHouses(gangSweep.Value);
+            await _client.SendLineAsync($"GCOINSW set to {(_world.CleanupCoinSweepGangHouses ? "YES" : "NO")}.");
+            return;
+        }
+
+        if (setting is "scriptexpcap")
+        {
+            if (tokens.Length == 1)
+            {
+                await _client.SendLineAsync($"SCRIPTEXPCAP is currently {(_world.ScriptExpCapEnabled ? "ON" : "OFF")}.");
+                return;
+            }
+
+            var val = tokens[1].ToLowerInvariant();
+            bool? enabled = val is "1" or "on" or "true" or "yes" ? true
+                          : val is "0" or "off" or "false" or "no" ? false
+                          : null;
+            if (enabled is null)
+            {
+                await _client.SendLineAsync("Syntax: SYSOP CONFIGURE SCRIPTEXPCAP <on|off>  (LEVELAHEAD also refuses script experience; non-stock, default OFF)");
+                return;
+            }
+
+            _world.SetScriptExpCapEnabled(enabled.Value);
+            await _client.SendLineAsync($"SCRIPTEXPCAP set to {(_world.ScriptExpCapEnabled ? "ON (LEVELAHEAD also stops experience from quests and scripts)" : "OFF (stock — quests and scripts always give their experience)")}.");
             return;
         }
         if (setting is "qolfunctions" or "qolmaster")
