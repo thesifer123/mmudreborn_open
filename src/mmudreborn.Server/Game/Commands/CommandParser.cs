@@ -344,6 +344,7 @@ public partial class CommandParser
 
     public async Task<bool> ProcessCommand(string input)
     {
+        _player.SilentSinceInactiveSweep = false;   // INACTIVE
         if (_pendingBugReportDraft != null)
         {
             await HandlePendingBugReportAsync(input ?? string.Empty);

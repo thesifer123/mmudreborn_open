@@ -18,7 +18,7 @@ public class CharacterCreation
         _world = world;
     }
 
-    public async Task<Game.Player?> CreateCharacterAsync(BbsUserAccount account, string? rerollPreviousName, CancellationToken ct)
+    public async Task<Game.Player?> CreateCharacterAsync(BbsUserAccount account, string? rerollPreviousName, CancellationToken ct, int keptEvilPoints = 0)
     {
         if (_world.BbsUserRepo == null)
             throw new InvalidOperationException("BBS user repository is not configured.");
@@ -97,7 +97,8 @@ public class CharacterCreation
 
         // Stock order: the lawful Y/N comes AFTER race/class/sex and BEFORE the character-creation
         // (stat) screen — not after it.
-        bool? isLawful = await PromptLawfulChoiceAsync(ct);
+        // Evil points kept from the account's last character (EVILKEEP) rule Lawful out, so it isn't offered.
+        bool? isLawful = keptEvilPoints > 0 ? false : await PromptLawfulChoiceAsync(ct);
         if (!isLawful.HasValue)
             return null;
 
@@ -153,7 +154,7 @@ public class CharacterCreation
             // "Lawful" is permanent Good. A non-lawful character starts neutral (0). Seeding 0 for
             // lawful chars was the bug behind #86 (a Lawful Paladin couldn't cast Protection from Evil,
             // a GOOD-restricted spell, because EP 0 reads as Neutral).
-            EvilPoints = isLawful.Value ? -51 : 0,
+            EvilPoints = isLawful.Value ? -51 : keptEvilPoints,
             IsLawful = isLawful.Value,
             CharacterPoints = cpTotal,
             SpentCP = cpTotal - cpLeft,

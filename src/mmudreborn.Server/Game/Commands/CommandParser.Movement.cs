@@ -87,8 +87,8 @@ public partial class CommandParser
     // moved the same way; a follower whose move fails (blocked exit, locked door,
     // the entry gate, etc.) OR who is unconscious (HP<1) has their follow link cleared
     // — dropped from the party PER-FOLLOWER, never a whole-party disband.
-    // This upholds the party-in-room invariant: a member left behind for ANY reason must leave the party
-    // (there is no valid state where a party spans two rooms). The leader and followers who DID make the
+    // A member who FAILS a follow move leaves the party. The one way a party spans two rooms is a text exit,
+    // which moves only the player who typed it; the others catch up on the fast tick. The leader and followers who DID make the
     // move stay together. `failureMessage` is the per-mover reason (the room gate sends its own line, so
     // pass null there); we always tell the dropped follower they're no longer following.
     private void DropFollowerFromLeaderParty(Player follower, string? failureMessage)
@@ -650,7 +650,9 @@ public partial class CommandParser
         _player.RecordMove(destination.TargetMap, destination.TargetRoom);
         ResolvePostTravelCombatState(_player, room, destination, departingMonsterAttackers);
         _world.NotifyPlayerEnteredRoom(_player);
-        await HandleIndependentPartyTravelCleanupAsync(_player, disbandLeader: false);
+        // A text exit never ends following (only a member's own compass move does), so there is no party
+        // cleanup here: members left behind or gone ahead are brought together by the followers' one-second
+        // catch-up (GameWorld.CatchUpWithPartyLeader).
 
         string arriveMsg = GetTextExitArrivalMessage(destination);
         if (!string.IsNullOrWhiteSpace(arriveMsg))
@@ -667,12 +669,24 @@ public partial class CommandParser
             excludeRooms: [(room.MapNumber, room.RoomNumber), (_player.CurrentMapNumber, _player.CurrentRoomNumber)]);
 
         await ShowRoom(brief: _player.BriefMode);
-        await MoveFollowingPartyMembersThroughTextExitAsync(room, destination);
         _world.MovePlayerPetsToFollow(_player, room.MapNumber, room.RoomNumber);
         await CheckEncounters();
     }
 
-    private async Task MoveFollowingPartyMembersThroughTextExitAsync(Room currentRoom, RoomExitDefinition exit)
+    // One step of a separated follower toward their leader (this parser's player), through the exit the leader
+    // took out of the follower's room. It is an ordinary follow move, so a follower who can't make it stops
+    // following. Called from the one-second fast tick.
+    internal async Task CatchUpFollowerAsync(Player follower, Room followerRoom, RoomExitDefinition exit)
+    {
+        if (exit.IsTextCommandExit)
+            await MoveFollowerThroughTextExitAsync(followerRoom, exit, follower);
+        else
+            await MoveFollowingPartyMembersAsync(followerRoom, exit.Direction, follower);
+    }
+
+    internal void DropUnconsciousStraggler(Player follower) => DropFollowerFromLeaderParty(follower, null);
+
+    private async Task MoveFollowerThroughTextExitAsync(Room currentRoom, RoomExitDefinition exit, Player straggler)
     {
         if (!_world.IsPartyLeader(_player.Name))
             return;
@@ -685,7 +699,7 @@ public partial class CommandParser
         // (blocked exit, in-combat into a protected room, or unconscious) is dropped from the party while
         // the leader and the followers who DID make the move continue together.
         var followers = _world.GetFollowingPartyMembers(_player.Name)
-            .Where(follower =>
+            .Where(follower => ReferenceEquals(follower, straggler) &&
                 follower.CurrentMapNumber == currentRoom.MapNumber &&
                 follower.CurrentRoomNumber == currentRoom.RoomNumber)
             .ToList();
@@ -1361,7 +1375,8 @@ public partial class CommandParser
         return null;
     }
 
-    private async Task MoveFollowingPartyMembersAsync(Room currentRoom, string direction)
+    // `straggler`: move only this follower (the one-second catch-up), not everyone in the room.
+    private async Task MoveFollowingPartyMembersAsync(Room currentRoom, string direction, Player? straggler = null)
     {
         if (!_world.IsPartyLeader(_player.Name))
             return;
@@ -1370,7 +1385,7 @@ public partial class CommandParser
         // dropped, not dragged) and gate/move each independently. A follower who can't follow is dropped
         // from the party; the leader and the followers who DID move continue together.
         var followers = _world.GetFollowingPartyMembers(_player.Name)
-            .Where(follower =>
+            .Where(follower => (straggler == null || ReferenceEquals(follower, straggler)) &&
                 follower.CurrentMapNumber == currentRoom.MapNumber &&
                 follower.CurrentRoomNumber == currentRoom.RoomNumber)
             .ToList();

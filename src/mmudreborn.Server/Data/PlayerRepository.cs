@@ -148,7 +148,7 @@ public class PlayerRepository : IPlayerRepository
              QuestAbilities,
              BankBalances,
              ActiveSpells, DeathLog, PoisonLevel, TesterSysop, LastCleanupUtc, GangHouseFlags, PlayedHalfMinutes,
-             Inventory, Equipment, ItemState)
+             LastCharacterLossDay, Inventory, Equipment, ItemState)
             VALUES
             (@name, @pass, @race, @class, @level, @exp,
              @hp, @maxhp, @mana, @maxmana, @spellcasting,
@@ -166,7 +166,7 @@ public class PlayerRepository : IPlayerRepository
              @questabilities,
              @bankbalances,
              @activespells, @deathlog, @poisonlevel, @testersysop, @lastcleanuputc, @ganghouseflags, @playedhalfminutes,
-             @inv, @equip, @itemstate)
+             @lastcharacterlossday, @inv, @equip, @itemstate)
             ON CONFLICT (Name) DO UPDATE SET
              Name = EXCLUDED.Name,
              PasswordHash = EXCLUDED.PasswordHash,
@@ -254,6 +254,7 @@ public class PlayerRepository : IPlayerRepository
              LastCleanupUtc = EXCLUDED.LastCleanupUtc,
              GangHouseFlags = EXCLUDED.GangHouseFlags,
              PlayedHalfMinutes = EXCLUDED.PlayedHalfMinutes,
+             LastCharacterLossDay = EXCLUDED.LastCharacterLossDay,
              Inventory = EXCLUDED.Inventory,
              Equipment = EXCLUDED.Equipment,
              ItemState = EXCLUDED.ItemState";
@@ -417,6 +418,7 @@ public class PlayerRepository : IPlayerRepository
                 : player.LastCleanupAppliedUtc.ToString("o", CultureInfo.InvariantCulture)),
             P("@ganghouseflags", player.GangHouseFlags),
             P("@playedhalfminutes", player.PlayedHalfMinutes),
+            P("@lastcharacterlossday", player.LastCharacterLossDay),
             P("@inv", JsonSerializer.Serialize(player.Inventory)),
             P("@equip", JsonSerializer.Serialize(player.Equipment)),
             // Item charges / light time, so a restart does not refill them (PlayerItemStatePersistence).
@@ -899,6 +901,8 @@ public class PlayerRepository : IPlayerRepository
         player.PlayedHalfMinutes = reader.IsDBNull(reader.GetOrdinal("PlayedHalfMinutes"))
             ? 0
             : reader.GetInt32(reader.GetOrdinal("PlayedHalfMinutes"));
+
+        player.LastCharacterLossDay = reader.GetString(reader.GetOrdinal("LastCharacterLossDay"));
 
         var inv = reader.GetString(reader.GetOrdinal("Inventory"));
         player.Inventory = JsonSerializer.Deserialize<List<int>>(inv) ?? [];
@@ -1754,14 +1758,14 @@ public class PlayerRepository : IPlayerRepository
         cmd.ExecuteNonQuery();
     }
 
-    public void SavePendingReroll(string bbsUserName, string preservedName, long keptExperience, bool isSysop, bool toptenDisabled, string suicideRerollPassword, bool isTesterSysop = false)
+    public void SavePendingReroll(string bbsUserName, string preservedName, long keptExperience, bool isSysop, bool toptenDisabled, string suicideRerollPassword, bool isTesterSysop = false, int keptEvilPoints = 0, string lossDay = "")
     {
         bbsUserName = Player.NormalizeNamePart(bbsUserName);
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
-            INSERT INTO PendingRerolls (BbsUserName, PreservedName, KeptExperience, PreservedIsSysop, PreservedToptenDisabled, PreservedSuicidePassword, PreservedTesterSysop, CreatedAt)
-            VALUES (@name, @prevname, @xp, @issysop, @topten, @suicidepassword, @tester, CURRENT_TIMESTAMP::TEXT)
+            INSERT INTO PendingRerolls (BbsUserName, PreservedName, KeptExperience, PreservedIsSysop, PreservedToptenDisabled, PreservedSuicidePassword, PreservedTesterSysop, PreservedEvilPoints, LossDay, CreatedAt)
+            VALUES (@name, @prevname, @xp, @issysop, @topten, @suicidepassword, @tester, @evil, @lossday, CURRENT_TIMESTAMP::TEXT)
             ON CONFLICT (BbsUserName) DO UPDATE SET
                 PreservedName = EXCLUDED.PreservedName,
                 KeptExperience = EXCLUDED.KeptExperience,
@@ -1769,6 +1773,8 @@ public class PlayerRepository : IPlayerRepository
                 PreservedToptenDisabled = EXCLUDED.PreservedToptenDisabled,
                 PreservedSuicidePassword = EXCLUDED.PreservedSuicidePassword,
                 PreservedTesterSysop = EXCLUDED.PreservedTesterSysop,
+                PreservedEvilPoints = EXCLUDED.PreservedEvilPoints,
+                LossDay = EXCLUDED.LossDay,
                 CreatedAt = EXCLUDED.CreatedAt";
         cmd.Parameters.Add("@name", NpgsqlDbType.Citext).Value = bbsUserName;
         cmd.Parameters.Add("@prevname", NpgsqlDbType.Citext).Value = preservedName ?? "";
@@ -1777,6 +1783,8 @@ public class PlayerRepository : IPlayerRepository
         cmd.Parameters.AddWithValue("@topten", toptenDisabled ? 1 : 0);
         cmd.Parameters.AddWithValue("@suicidepassword", suicideRerollPassword ?? "");
         cmd.Parameters.AddWithValue("@tester", isTesterSysop ? 1 : 0);
+        cmd.Parameters.AddWithValue("@evil", keptEvilPoints);
+        cmd.Parameters.AddWithValue("@lossday", lossDay ?? "");
         cmd.ExecuteNonQuery();
     }
 
@@ -1786,7 +1794,7 @@ public class PlayerRepository : IPlayerRepository
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
-            SELECT BbsUserName, PreservedName, KeptExperience, PreservedIsSysop, PreservedToptenDisabled, PreservedSuicidePassword, CreatedAt, PreservedTesterSysop
+            SELECT BbsUserName, PreservedName, KeptExperience, PreservedIsSysop, PreservedToptenDisabled, PreservedSuicidePassword, CreatedAt, PreservedTesterSysop, PreservedEvilPoints, LossDay
             FROM PendingRerolls
             WHERE BbsUserName = @name";
         cmd.Parameters.Add("@name", NpgsqlDbType.Citext).Value = bbsUserName;
@@ -1804,6 +1812,8 @@ public class PlayerRepository : IPlayerRepository
             PreservedSuicideRerollPassword = reader.GetString(5),
             CreatedAt = reader.GetString(6),
             PreservedTesterSysop = reader.GetInt32(7) != 0,
+            PreservedEvilPoints = reader.GetInt32(8),
+            LossDay = reader.GetString(9),
         };
     }
 

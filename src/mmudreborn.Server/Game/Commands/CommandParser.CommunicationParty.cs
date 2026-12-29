@@ -1398,8 +1398,8 @@ public partial class CommandParser
 
         if (_world.GangCreateRunicCost > 0 && _player.Runic < _world.GangCreateRunicCost)
         {
-            await _client.SendLineAsync($"You need {_world.GangCreateRunicCost} runic to create a gang.");
-            await _client.SendLineAsync($"You currently have {_player.Runic} runic.");
+            await _client.SendLineAsync($"You need {_world.GangCreateRunicCost} {CurrencyHelper.TopCoinBare(_world.GangCreateRunicCost)} to create a gang.");
+            await _client.SendLineAsync($"You currently have {_player.Runic} {CurrencyHelper.TopCoinBare(_player.Runic)}.");
             return;
         }
 

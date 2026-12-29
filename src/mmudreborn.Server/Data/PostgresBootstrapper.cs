@@ -272,6 +272,10 @@ public sealed partial class PostgresBootstrapper
             cmd.ExecuteNonQuery();
         using (var cmd = new NpgsqlCommand("ALTER TABLE PendingRerolls ADD COLUMN IF NOT EXISTS PreservedTesterSysop INTEGER NOT NULL DEFAULT 0", conn))
             cmd.ExecuteNonQuery();
+        using (var cmd = new NpgsqlCommand("ALTER TABLE PendingRerolls ADD COLUMN IF NOT EXISTS PreservedEvilPoints INTEGER NOT NULL DEFAULT 0", conn))
+            cmd.ExecuteNonQuery();
+        using (var cmd = new NpgsqlCommand("ALTER TABLE PendingRerolls ADD COLUMN IF NOT EXISTS LossDay TEXT NOT NULL DEFAULT ''", conn))
+            cmd.ExecuteNonQuery();
 
         // Staff GOD notices, gossiped at the daily cleanup (Game/StaffAudit.cs).
         using (var cmd = new NpgsqlCommand(@"
@@ -371,6 +375,8 @@ public sealed partial class PostgresBootstrapper
             // Lifetime play time in 30s slow ticks (Player.PlayedHalfMinutes) for PROFILE's
             // "Life for this CHAR".
             ("PlayedHalfMinutes", "INTEGER NOT NULL DEFAULT 0"),
+            // The day this account last lost a character (Player.LastCharacterLossDay), for EVILKEEP.
+            ("LastCharacterLossDay", "TEXT NOT NULL DEFAULT ''"),
             // Item charges / light time per pack position and equipment slot (PlayerItemStatePersistence), so a
             // restart does not refill limited-use items.
             ("ItemState", "TEXT NOT NULL DEFAULT ''"),

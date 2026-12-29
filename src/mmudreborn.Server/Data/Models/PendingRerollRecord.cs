@@ -11,5 +11,8 @@ public sealed class PendingRerollRecord
     public bool PreservedTesterSysop { get; set; }
     public bool PreservedToptenDisabled { get; set; }
     public string PreservedSuicideRerollPassword { get; set; } = "";
+    // EVILKEEP's share of the old character's evil points (signed), and the local day it was lost.
+    public int PreservedEvilPoints { get; set; }
+    public string LossDay { get; set; } = "";
     public string CreatedAt { get; set; } = "";
 }

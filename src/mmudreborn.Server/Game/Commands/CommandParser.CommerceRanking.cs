@@ -63,6 +63,17 @@ public partial class CommandParser
         // Abbreviation match: find first currency name that starts with the input
         foreach (var (name, m) in CurrencyNames)
         {
+            // The top coin answers to "runic" and to its USRCURNM name ("dragon", "dragon crowns").
+            if (m == CurrencyHelper.CopperPerRunic)
+            {
+                if (CurrencyHelper.IsTopCoinWord(input))
+                {
+                    resolvedName = name;
+                    multiplier = m;
+                    return true;
+                }
+                continue;
+            }
             if (name.StartsWith(input, StringComparison.OrdinalIgnoreCase))
             {
                 resolvedName = name;

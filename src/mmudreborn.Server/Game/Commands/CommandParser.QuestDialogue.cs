@@ -372,7 +372,7 @@ public partial class CommandParser
     // Bare metal name stock bakes into GIVE-currency lines ("gold", not the flavored "gold crowns").
     private static string CurrencyDenominationBareName(long denominationMultiplier) => denominationMultiplier switch
     {
-        CurrencyHelper.CopperPerRunic => "runic",
+        CurrencyHelper.CopperPerRunic => CurrencyHelper.TopCoinIsStock ? "runic" : CurrencyHelper.TopCoinMany,
         CurrencyHelper.CopperPerPlatinum => "platinum",
         CurrencyHelper.CopperPerGold => "gold",
         CurrencyHelper.CopperPerSilver => "silver",

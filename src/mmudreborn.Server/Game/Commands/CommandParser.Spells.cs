@@ -1793,9 +1793,7 @@ public partial class CommandParser
     private void EngageAreaCombat(GameSpell spell)
     {
         DateTime now = DateTime.UtcNow;
-        DateTime scheduledRound = _player.NextMonsterAttackAtUtc > now
-            ? _player.NextMonsterAttackAtUtc
-            : _world.GetNextCombatPulseUtc(now);
+        DateTime scheduledRound = ScheduledRoundOnEngage(_player.NextMonsterAttackAtUtc, _world.GetNextCombatPulseUtc(now));
 
         _player.InCombat = true;
         _world.QueueAutocombat(_player);   // to the back of the round's swing order (bug #251)
@@ -2238,8 +2236,8 @@ public partial class CommandParser
             if (spell.CastMessageB > 0 && _world.Database.Messages.TryGetValue(spell.CastMessageB, out var midDebuffMsg))
             {
                 // CastMsgB templates already include "The %s" — pass the raw display name.
-                string midPlayerLine = FormatLegacyMessage(midDebuffMsg.Line2, attacker.DisplayName, spell.Name, _player.Name);
-                string midRoomLine = FormatLegacyMessage(midDebuffMsg.Line3, attacker.DisplayName, spell.Name, _player.Name);
+                string midPlayerLine = FormatMonsterControlVictimLine(spell, midDebuffMsg.Line2, attacker.DisplayName, debuffMagnitude);
+                string midRoomLine = FormatMonsterControlRoomLine(spell, midDebuffMsg.Line3, attacker.DisplayName, _player.Name, debuffMagnitude);
                 if (!string.IsNullOrWhiteSpace(midPlayerLine))
                     await SendCombatMessagesToCurrentPlayerAsync([GameAnsi.SpellHostile(midPlayerLine)]);
                 if (!string.IsNullOrWhiteSpace(midRoomLine))
@@ -2427,8 +2425,8 @@ public partial class CommandParser
             if (spell.CastMessageB > 0 && _world.Database.Messages.TryGetValue(spell.CastMessageB, out var debuffMsg))
             {
                 // CastMsgB templates already include "The %s" — pass the raw display name.
-                string playerLine = FormatLegacyMessage(debuffMsg.Line2, attacker.DisplayName, spell.Name, target.Name);
-                string roomLine = FormatLegacyMessage(debuffMsg.Line3, attacker.DisplayName, spell.Name, target.Name);
+                string playerLine = FormatMonsterControlVictimLine(spell, debuffMsg.Line2, attacker.DisplayName, debuffMagnitude);
+                string roomLine = FormatMonsterControlRoomLine(spell, debuffMsg.Line3, attacker.DisplayName, target.Name, debuffMagnitude);
                 if (!string.IsNullOrWhiteSpace(playerLine))
                     playerMessages.Add(GameAnsi.SpellHostile(playerLine));
                 if (!string.IsNullOrWhiteSpace(roomLine))
@@ -3039,6 +3037,20 @@ public partial class CommandParser
         int resist = (spell.SpellType < 3 && elementAbility != 0) ? resistLookup(elementAbility) : 0;
         return SpellResistanceMath.ApplyElementalDamage(spell.SpellType, spell.AttType, amount, resist);
     }
+
+    // A monster's control spell in the flavour form (message style bit 0) has one slot in its third line, the
+    // victim ("%s is snared and held fast!"), as the damage spells' third line does. Filling it with the caster
+    // told the room "Bone Naga is snared and held fast!". The other form keeps caster, spell, victim.
+    internal static string FormatMonsterControlRoomLine(GameSpell spell, string line, string casterName, string victimName, int amount)
+        => SpellMessageOmitsNames(spell)
+            ? FormatLegacyMessage(line, victimName, amount)
+            : FormatLegacyMessage(line, casterName, spell.Name, victimName, amount);
+
+    // The victim's own line: caster, spell and amount, or the amount alone in the flavour form.
+    internal static string FormatMonsterControlVictimLine(GameSpell spell, string line, string casterName, int amount)
+        => SpellMessageOmitsNames(spell)
+            ? FormatLegacyMessage(line, amount)
+            : FormatLegacyMessage(line, casterName, spell.Name, amount);
 
     private static string FormatLegacyMessage(string template, params object[] args)
     {

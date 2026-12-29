@@ -507,7 +507,7 @@ public partial class CommandParser
     private async Task HandleWealth()
     {
         var parts = new List<string>();
-        if (_player.Runic > 0) parts.Add($"{_player.Runic} runic {(_player.Runic == 1 ? "coin" : "coins")}");
+        if (_player.Runic > 0) parts.Add($"{_player.Runic} {CurrencyHelper.TopCoin(_player.Runic)}");
         if (_player.Platinum > 0) parts.Add($"{_player.Platinum} platinum {(_player.Platinum == 1 ? "piece" : "pieces")}");
         if (_player.Gold > 0) parts.Add($"{_player.Gold} gold {(_player.Gold == 1 ? "crown" : "crowns")}");
         if (_player.Silver > 0) parts.Add($"{_player.Silver} silver {(_player.Silver == 1 ? "noble" : "nobles")}");

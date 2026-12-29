@@ -309,8 +309,11 @@ public partial class GameWorld
 
     private void FastTickImpl(bool completeMonsterSweep)
     {
+        LogOffInactivePlayers(DateTime.UtcNow);   // INACTIVE
+
         foreach (var player in _onlinePlayers.Values)
         {
+            CatchUpWithPartyLeader(player);
             ProcessRestRegenTick(player);
             ProcessMeditateRegenTick(player);
         }
@@ -2432,6 +2435,7 @@ public partial class GameWorld
                 PlayerRepo.RemovePlayerFromGang(deadName, player.Gang);
 
             var deadClient = GetClientForPlayer(deadName);
+            SaveEvilCarryOnFinalDeath(player);   // EVILKEEP
             PlayerRepo.DeletePlayer(deadName);
             RemovePlayer(player, save: false);
             if (deadClient != null)

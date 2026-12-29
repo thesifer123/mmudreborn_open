@@ -881,7 +881,8 @@ public class Player
         }
         if (ReferenceEquals(CombatTarget, monster))
             CombatTarget = null;
-        if (empty && PlayerCombatTarget == null)
+        // Never while still in combat (an area spell holds no attackers), or no round would come due again.
+        if (empty && PlayerCombatTarget == null && !InCombat)
             NextMonsterAttackAtUtc = DateTime.MinValue;
     }
 
@@ -1021,6 +1022,14 @@ public class Player
     // to the character's saved total minutes; one persisted counter gives the same reading and survives
     // logoff and server restarts.
     public int PlayedHalfMinutes { get; set; }
+
+    // INACTIVE log-off: nothing typed since the last sweep, and whether the board is closing the session for that.
+    [JsonIgnore] public bool SilentSinceInactiveSweep { get; set; }
+    [JsonIgnore] public bool IdledOut { get; set; }
+
+    // The local day (yyyy-MM-dd) this account last lost a character to a reroll or final death, '' = never. A
+    // second loss the same day keeps all the evil points, not EVILKEEP's share of them (GameWorld.KeptEvilPoints).
+    public string LastCharacterLossDay { get; set; } = "";
 
     // LOOK style: false = traditional equipment list, true = modern full-slot equipment list.
     public bool UseModernLookStyle { get; set; } = false;

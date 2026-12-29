@@ -88,7 +88,8 @@ public sealed class MmudrebornInstalledApp : IBbsInstalledApp
             return existing;
 
         var pendingReroll = _world.PlayerRepo.LoadPendingReroll(account.UserName);
-        if (pendingReroll != null)
+        // A final death's EVILKEEP carry has no name: it is not a reroll, so it says nothing here.
+        if (pendingReroll != null && !string.IsNullOrWhiteSpace(pendingReroll.PreservedName))
         {
             await client.SendLineAsync();
             await client.SendLineAsync($"{MudAnsi.BrightYellow}You have a pending reroll. Please create your new character.{MudAnsi.Reset}");
@@ -102,7 +103,8 @@ public sealed class MmudrebornInstalledApp : IBbsInstalledApp
         // link — no BBS write-back needed.
         // On a reroll, pre-fill the new character's name with the old one (still editable); otherwise the
         // create screen seeds it from the BBS account name.
-        var player = await creation.CreateCharacterAsync(account, rerollPreviousName: pendingReroll?.PreservedName, ct);
+        var player = await creation.CreateCharacterAsync(account, rerollPreviousName: pendingReroll?.PreservedName, ct,
+            keptEvilPoints: pendingReroll?.PreservedEvilPoints ?? 0);
         if (player == null)
             return null;
 
@@ -113,6 +115,7 @@ public sealed class MmudrebornInstalledApp : IBbsInstalledApp
                 player.IsSysop = true;
             if (pendingReroll.PreservedTesterSysop)
                 player.IsTesterSysop = true;
+            player.LastCharacterLossDay = pendingReroll.LossDay;   // EVILKEEP
             player.IsToptenDisabled = pendingReroll.PreservedToptenDisabled;
             player.SuicideRerollPassword = pendingReroll.PreservedSuicideRerollPassword;
             _world.PlayerRepo.SavePlayer(player);
