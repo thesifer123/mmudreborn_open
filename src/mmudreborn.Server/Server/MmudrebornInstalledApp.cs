@@ -21,6 +21,17 @@ public sealed class MmudrebornInstalledApp : IBbsInstalledApp
 
         while (!ct.IsCancellationRequested && client.Connected)
         {
+            // The account's keys, read fresh on every entry (a sysop may have changed them since login).
+            // NOMUD (stock NOPLAYKY) keeps the account out of the game, in the stock words.
+            string keys = ReadAccountKeys(account);
+            if (BbsAccountKeys.Has(keys, AccountKeyNames.NoPlay))
+            {
+                await client.SendLineAsync();
+                await client.SendLineAsync("We're sorry but you may not play MajorMUD on this system.");
+                Console.WriteLine($"[mmudreborn door] '{account.UserName}' refused: holds {AccountKeyNames.NoPlay}");
+                return BbsInstalledAppResult.Disconnected;
+            }
+
             Player? player;
             if (currentLaunchMode == BbsInstalledAppLaunchMode.EnterRealmDirectly)
             {
@@ -49,6 +60,7 @@ public sealed class MmudrebornInstalledApp : IBbsInstalledApp
                     return BbsInstalledAppResult.Disconnected;
             }
 
+            player.AccountKeys = keys;   // gidiot / aidiot checks in play
             await client.DiscardBufferedLineEndingsAsync(ct);
             await connection.ReassertGameplayInputModeAsync();
             await client.SendAsync("\r");
@@ -76,6 +88,16 @@ public sealed class MmudrebornInstalledApp : IBbsInstalledApp
         }
 
         return BbsInstalledAppResult.Disconnected;
+    }
+
+    private string ReadAccountKeys(BbsUserAccount account)
+    {
+        try { return _world.BbsUserRepo?.LoadUser(account.UserName)?.Keys ?? account.Keys ?? ""; }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[mmudreborn door] keys lookup for '{account.UserName}' failed: {ex.Message}");
+            return account.Keys ?? "";
+        }
     }
 
     private async Task<Player?> EnsurePlayerForRealmAsync(IGameClient client, BbsUserAccount account, CancellationToken ct)
