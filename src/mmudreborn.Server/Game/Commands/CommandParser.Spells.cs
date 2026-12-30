@@ -3955,7 +3955,7 @@ public partial class CommandParser
         => RemoveActiveSpellsBySource(target, source => SpellEffects.ShouldDispel(source, abilityToStrip));
 
     // Heal (ability 18): roll the level-scaled magnitude (RollSpellMagnitude follows the
-    // band-growth formula), apply ward/magic-resist, add to HP capped at max.
+    // band-growth formula), add to HP capped at max. Magic resist takes nothing off it.
     // A non-null preRolledAmount skips the inner roll and reuses a magnitude rolled once at the cast
     // level — Targets=13 group casts roll once and apply the same value to every recipient (the
     // roll is stored once and reused for every target in the per-target loop).
@@ -3980,8 +3980,7 @@ public partial class CommandParser
         // close wounds (#1043), merciful grace (#804), crescent moon staff (#738), annointed hands
         // (#744) and food (#316) — all of which returned null, so the cast line printed its %d as 0.
         int rolled = preRolledAmount ?? RollSpellMagnitude(spell, _player.Level);
-        int healAmount = ApplyBeneficialMagicResistance(target, spell, rolled);
-        return SpellEffects.ApplyHeal(target, healAmount);
+        return SpellEffects.ApplyHeal(target, rolled);
     }
 
     // Restore mana (ability 150): roll the level-scaled magnitude, add to mana clamped to [0, max].
@@ -4081,14 +4080,6 @@ public partial class CommandParser
 
         spellTarget = _world.FindPlayerInRoom(_player.CurrentMapNumber, _player.CurrentRoomNumber, target, _player)!;
         return spellTarget != null;
-    }
-
-    private int ApplyBeneficialMagicResistance(Player target, GameSpell spell, int amount)
-    {
-        if (amount <= 0 || spell.TypeOfResists <= 0 || !target.HasActiveAbility(_world.Database, 51))
-            return amount;
-
-        return Math.Max(1, amount - (target.MagicResist / 2));
     }
 
     // ===== Cast success roll =====
