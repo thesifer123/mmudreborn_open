@@ -78,12 +78,6 @@ public partial class GameWorld
             return false;
         }
 
-        if (IsInParty(dragger.Name))
-        {
-            selfMessage = "You may not drag someone while in a party!";
-            return false;
-        }
-
         if (!target.IsUnconscious)
         {
             selfMessage = $"{target.Name} is too healthy to be dragged.";
@@ -113,6 +107,14 @@ public partial class GameWorld
         selfMessage = $"You are now dragging {target.Name}.";
         targetMessage = $"{dragger.Name} is dragging you around.";
         return true;
+    }
+
+    // Stock refuses a drag in a party only inside a follow move: the follower is told, lets go and still follows.
+    // The DRAG command itself has no party check.
+    public void StopDraggingOnFollowMove(Player follower)
+    {
+        if (RemoveDragStateForDragger(follower.Name, notify: true).Count > 0)
+            SendToPlayer(follower.Name, "You may not drag someone while in a party!");
     }
 
     public bool TryGetDraggedPlayer(Player dragger, out Player draggedPlayer)

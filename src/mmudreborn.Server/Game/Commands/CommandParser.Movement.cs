@@ -100,7 +100,8 @@ public partial class CommandParser
             _world.SendToPlayer(follower.Name, GameAnsi.PartyNotice(selfMessage));
     }
 
-    private async Task HandleMovement(string direction)
+    // `endsFollowing`: a typed compass move ends following; DRAG {user} {direction} does not.
+    private async Task HandleMovement(string direction, bool endsFollowing = true)
     {
         if (_player.IsUnconscious)
         {
@@ -204,7 +205,8 @@ public partial class CommandParser
             if (!await SpringTrapExitAsync(currentRoom, destination))
                 return;
 
-            await HandleIndependentPartyTravelCleanupAsync(_player, disbandLeader: false);
+            if (endsFollowing)
+                await HandleIndependentPartyTravelCleanupAsync(_player, disbandLeader: false);
             await MoveFollowingPartyMembersAsync(currentRoom, direction);
             await MoveDraggedPlayerAsync(currentRoom, direction, draggedPlayer);
             _world.MovePlayerPetsToFollow(_player, currentRoom.MapNumber, currentRoom.RoomNumber);
@@ -446,7 +448,8 @@ public partial class CommandParser
             ResolvePostTravelCombatState(_player, currentRoom, destination, departingMonsterAttackers);
 
         _world.NotifyPlayerEnteredRoom(_player);
-        await HandleIndependentPartyTravelCleanupAsync(_player, disbandLeader: false);
+        if (endsFollowing)
+            await HandleIndependentPartyTravelCleanupAsync(_player, disbandLeader: false);
 
         // NOTE: Stock queues the travel text and the room description
         // independently, but that queue lands in the same
@@ -723,6 +726,8 @@ public partial class CommandParser
                 DropFollowerFromLeaderParty(follower, GetMovementBlockMessageFor(follower));
                 continue;
             }
+
+            _world.StopDraggingOnFollowMove(follower);
 
             var followerClient = _world.GetClientForPlayer(follower.Name);
 
@@ -1408,6 +1413,8 @@ public partial class CommandParser
                 continue;
             }
 
+            _world.StopDraggingOnFollowMove(follower);
+
             var followerClient = _world.GetClientForPlayer(follower.Name);
 
             // Each follower sneaks individually. Stock moves a sneaking follower through the same sneak
@@ -1614,6 +1621,8 @@ public partial class CommandParser
 
         draggedPlayer.CurrentMapNumber = _player.CurrentMapNumber;
         draggedPlayer.CurrentRoomNumber = _player.CurrentRoomNumber;
+        // The dragged player leaves a trail too, so a downed leader's followers catch up.
+        draggedPlayer.RecordMove(draggedPlayer.CurrentMapNumber, draggedPlayer.CurrentRoomNumber);
         draggedPlayer.IsResting = false;
         draggedPlayer.IsMeditating = false;
         draggedPlayer.IsHidden = false;
