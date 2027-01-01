@@ -500,7 +500,7 @@ public partial class CommandParser
             _world.SendToPlayer(target.Name, targetMessage);
 
         if (!string.IsNullOrWhiteSpace(direction))
-            await HandleMovement(direction);
+            await HandleMovement(direction, endsFollowing: false);
     }
 
     // WCCMMHLP.MSG: "WEALTH will display your current monetary situation."
