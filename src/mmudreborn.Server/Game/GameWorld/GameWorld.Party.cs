@@ -950,7 +950,8 @@ public partial class GameWorld
         // The fighter marshal applies a to-hit adjustment (fighter accuracy)
         // and a defence adjustment (the fighter AC term, which raises the "harder to
         // hit" side of the hit formula, so +AC == harder to be hit):
-        //   Front: accuracy +15, defence -10  → hits better, easier to be hit (exposed front line)
+        //   Front: accuracy +5, defence +5. Stock's front case (0x42b14a) gives +15/-10, then falls through
+        //          into the back case (0x42b15a) for another -10/+15.
         //   Back:  accuracy -10, defence +15  → hits worse, harder to be hit (protected back line)
         //   Middle: nothing.
         // The defence half is unconditional; the accuracy half is SKIPPED for jumpkick (attack-type 3) —
@@ -958,8 +959,8 @@ public partial class GameWorld
         switch (rank)
         {
             case PartyRank.Front:
-                player.PartyAccuracyModifier = 15;
-                player.PartyDefenceModifier = -10;
+                player.PartyAccuracyModifier = 15 - 10;
+                player.PartyDefenceModifier = -10 + 15;
                 break;
             case PartyRank.Back:
                 player.PartyAccuracyModifier = -10;
